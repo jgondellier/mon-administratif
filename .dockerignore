@@ -1,0 +1,6 @@
+.git
+.github
+data
+tests
+admin.env
+**/__pycache__

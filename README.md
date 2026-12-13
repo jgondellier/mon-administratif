@@ -1,0 +1,175 @@
+# Mon administratif
+
+Toute la paperasse au même endroit : fiches de paie, factures d'énergie, assurances, impôts,
+contrats et leurs échéances, rapports revenus / dépenses, et **gestion locative** avec la liste
+des pièces à réunir chaque année pour un bien en LMNP ou en Pinel. Tourne dans Docker, pensé
+pour un NAS Synology. Tes données ne quittent jamais le NAS.
+
+## Sommaire
+
+- [Installer sur un Synology](#installer-sur-un-synology)
+- [Exposer sur Internet](#exposer-sur-internet)
+- [Mettre à jour](#mettre-à-jour)
+- [Utiliser l'appli](#utiliser-lappli)
+- [Sauvegarder](#sauvegarder)
+- [Développer](#développer)
+- [Publier une nouvelle version](#publier-une-nouvelle-version)
+
+## Installer sur un Synology
+
+Prérequis : DSM 7.2 ou plus, paquet **Container Manager**.
+
+1. **File Station** → dossier partagé `docker` → crée le dossier `mon-administratif`, et dedans
+   un dossier `data`.
+2. Dépose dans `docker/mon-administratif` les fichiers `docker-compose.yml` et
+   `admin.env.example` de ce dépôt. Renomme `admin.env.example` en **`admin.env`** et change
+   `WATCHTOWER_HTTP_API_TOKEN` en une longue chaîne aléatoire.
+3. **Container Manager** → **Projet** → **Créer** :
+   - Nom : `mon-administratif`
+   - Chemin : `/docker/mon-administratif`
+   - Source : *Utiliser le docker-compose.yml existant*
+   - Passe l'écran « Portail web » → **Terminé**.
+
+   Container Manager télécharge `ghcr.io/jgondellier/mon-administratif` et démarre deux
+   conteneurs : `mon-administratif` (l'appli) et `admin-watchtower` (les mises à jour).
+4. Ouvre `http://IP-DU-NAS:8502`. Si le pare-feu DSM est actif, autorise le port 8502 pour ton
+   réseau local.
+
+Si le téléchargement de l'image échoue (« denied »), l'image n'est pas encore publique : sur
+GitHub, profil → **Packages** → `mon-administratif` → **Package settings** → **Change
+visibility** → *Public*. À faire une seule fois.
+
+Sans connexion configurée, l'appli est ouverte à quiconque atteint le port : réseau local
+uniquement tant que l'étape suivante n'est pas faite.
+
+## Exposer sur Internet
+
+Même principe que pea-tracker, quatre couches **dans cet ordre** :
+
+| Couche | Protège contre |
+|---|---|
+| 1. Connexion dans l'appli (Google ou mot de passe + code) | accès par quelqu'un d'autre |
+| 2. HTTPS via le proxy inversé du Synology | interception du mot de passe et des documents |
+| 3. Pare-feu DSM limité à la France | la plupart des robots qui scannent Internet |
+| 4. Seul le port 443 ouvert sur la box | exposition du reste du NAS |
+
+### 1. Activer la connexion
+
+Dans les deux cas, ajoute dans `admin.env` une ligne `AUTH_COOKIE_SECRET=` suivie d'au moins
+32 caractères aléatoires (l'option B la génère pour toi).
+
+**Option A, compte Google (recommandée)** : pas de mot de passe à gérer, la double
+authentification de ton compte Google s'applique, session de 30 jours.
+
+1. [console.cloud.google.com](https://console.cloud.google.com) → tu peux réutiliser le projet
+   de pea-tracker ou en créer un.
+2. **Identifiants → Créer des identifiants → ID client OAuth** : type *Application Web*, URI de
+   redirection autorisé : `https://admin.TONNOM.synology.me/oauth2callback`.
+3. Dans `admin.env` :
+   ```
+   AUTH_MODE=google
+   AUTH_REDIRECT_URI=https://admin.TONNOM.synology.me/oauth2callback
+   AUTH_COOKIE_SECRET=<au moins 32 caractères aléatoires>
+   GOOGLE_CLIENT_ID=<ID client>
+   GOOGLE_CLIENT_SECRET=<code secret du client>
+   AUTH_ALLOWED_EMAILS=ton.adresse@gmail.com
+   ```
+   Seules les adresses de `AUTH_ALLOWED_EMAILS` entrent ; une liste vide ne laisse entrer personne.
+
+**Option B, mot de passe + code à 6 chiffres** : onglet **Réglages** de l'appli (visible tant
+qu'aucune connexion n'est configurée, donc en réseau local). Choisis un mot de passe de 12
+caractères ou plus, scanne le QR code avec ton appli d'authentification (Google
+Authenticator, Microsoft Authenticator, Bitwarden…) et copie les quatre lignes affichées dans
+`admin.env`. En ligne de commande : `docker exec -it mon-administratif python auth.py`.
+Protections : hachage Argon2, blocage d'une adresse 15 min après 5 échecs, blocage général après
+20 échecs en une heure, déconnexion après 1 h d'inactivité. Une fois le HTTPS en place, ajoute
+`AUTH_COOKIE_SECURE=1`.
+
+Puis Container Manager → Projet → **Arrêter** → **Démarrer**, et vérifie en réseau local que
+l'écran de connexion apparaît.
+
+### 2. HTTPS avec le proxy inversé du Synology
+
+1. **Nom de domaine** : si `TONNOM.synology.me` existe déjà pour pea-tracker, son certificat
+   couvre aussi `admin.TONNOM.synology.me`. Sinon : Panneau de configuration → **Accès externe
+   → DDNS → Ajouter** → *Synology* → coche le certificat Let's Encrypt.
+2. **Proxy inversé** : Panneau de configuration → **Portail de connexion → Avancé → Proxy
+   inversé → Créer** :
+   - Source : **HTTPS**, nom d'hôte `admin.TONNOM.synology.me`, port **443**, **Activer HSTS** ;
+   - Destination : **HTTP**, `localhost`, port **8502**.
+
+   (Pas besoin de l'en-tête WebSocket, contrairement à pea-tracker.)
+3. **Certificat** : **Sécurité → Certificat → Paramètres** → associe le certificat
+   `TONNOM.synology.me` à `admin.TONNOM.synology.me`.
+4. Conseillé : dans `docker-compose.yml`, remplace `"8502:8000"` par `"127.0.0.1:8502:8000"`.
+
+### 3 et 4. Pare-feu et box
+
+Identiques à pea-tracker : pare-feu DSM (réseau local autorisé, port 443 depuis la France,
+le reste refusé) et seul le port 443 redirigé sur la box. N'ouvre jamais 8502.
+
+### Vérifier
+
+Depuis le téléphone en 4G : `https://admin.TONNOM.synology.me` affiche le cadenas puis l'écran de
+connexion, et `http://TON-IP-PUBLIQUE:8502` ne répond pas.
+
+## Mettre à jour
+
+L'appli vérifie GitHub toutes les 6 heures et affiche un bandeau quand une version sort.
+
+- **Automatique** : `admin-watchtower` vérifie chaque nuit à 4 h 30 et installe la nouvelle image.
+- **Tout de suite** : bouton **Mettre à jour** du bandeau (ou onglet **Réglages**). L'appli
+  redémarre ; recharge la page au bout d'une minute.
+- **À la main** : Container Manager → **Projet** → `mon-administratif` → **Arrêter** → onglet
+  **Image** → `ghcr.io/jgondellier/mon-administratif` → **Mettre à jour** → relance le projet.
+
+Ce Watchtower ne touche qu'aux conteneurs de ce projet (étiquette `scope=mon-administratif`) ;
+celui de pea-tracker continue de gérer pea-tracker.
+
+## Utiliser l'appli
+
+1. **Locatif → + Bien** pour chaque appartement. La liste des pièces attendues se remplit selon
+   le régime (LMNP : 12 loyers, taxe foncière, CFE, PNO, 4 appels de charges, intérêts
+   d'emprunt, assurance emprunteur, honoraires comptable) : adapte-la à ton cas. Pour un Pinel,
+   indique la date de fin d'engagement : l'accueil t'alerte un an avant.
+2. **Contrats** : assurances, énergie, box, prêts, avec n° de contrat et date d'échéance.
+3. **+ Ajouter → Un document** au fil de l'eau, avec le PDF ou une photo.
+4. En début d'année, **Locatif → Dossier comptable (.zip)** : toutes les pièces du bien,
+   renommées « 01 2026-01-10 Charges de copropriete Syndic.pdf », et un récapitulatif CSV avec
+   la liste des pièces reçues / attendues, à envoyer au cabinet.
+
+La recherche de l'accueil couvre tout : « assureur logement », « EDF », « fiche de paie mars ».
+
+## Sauvegarder
+
+Tout est dans `/docker/mon-administratif/data` : `admin.db` (les fiches) et `fichiers/`
+(les PDF et photos). Ajoute ce dossier à **Hyper Backup**.
+
+## Développer
+
+```bash
+pip install -r requirements.txt pytest
+python -m pytest                                   # tests
+cd app && ADMIN_DATA_DIR=../data uvicorn main:app --reload
+# ou avec Docker, à partir du code local :
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
+| Fichier | Rôle |
+|---|---|
+| `app/main.py` | serveur FastAPI : API, fichiers, connexion, mise à jour |
+| `app/store.py` | base SQLite et dossier des fichiers |
+| `app/referentiel.py` | catégories, types de contrats, pièces attendues par régime |
+| `app/export.py` | dossier comptable zip |
+| `app/auth.py` | connexion Google ou mot de passe + code |
+| `app/maj.py` | détection des versions GitHub, appel à Watchtower |
+| `app/static/` | interface (HTML + JavaScript, sans dépendance) |
+
+## Publier une nouvelle version
+
+1. Modifie le code, ajoute une section `## X.Y.Z` en haut de `CHANGELOG.md`.
+2. Mets le même numéro dans `VERSION` et pousse sur `main`.
+
+Le workflow *Publier une version* lance les tests, construit l'image (amd64 et arm64), la publie
+sur `ghcr.io/jgondellier/mon-administratif` (`X.Y.Z` et `latest`) et crée la release GitHub. Les
+applis installées la détectent dans les 6 heures et Watchtower l'installe la nuit suivante.

@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mon administratif</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f3,#16191c);--panel:light-dark(#d5dbe0,#22272b);--card:light-dark(#fff,#1d2125);--ink:light-dark(#0b0d0f,#f2f4f5);--mute:light-dark(#56606a,#9ea8b0);--line:light-dark(#c3cad0,#323a40);--red:#e8251a;--pos:light-dark(#1d7a3a,#5fd08a);--out:light-dark(#0b0d0f,#e7ebee)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h2{font-size:22px;margin:0 0 12px}h3{font-size:17px}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%;min-height:44px}
+button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:8px 14px;cursor:pointer;font-weight:500}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}button.warn{color:var(--red);border-color:var(--red)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.mute{color:var(--mute);font-size:14px}.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line)}
+.bar{max-width:1240px;margin:auto;display:flex;gap:10px;align-items:center;padding:10px 16px}
+.bar h1{font-size:22px;flex:1}
+.bar select{width:auto}
+nav{max-width:1240px;margin:auto;display:flex;gap:4px;padding:0 12px;overflow-x:auto}
+nav a{flex:none;padding:10px 12px;color:var(--mute);text-decoration:none;font-weight:600;border-bottom:3px solid transparent}
+nav a.on{color:var(--ink);border-color:var(--red)}
+#status{max-width:1240px;margin:auto;padding:0 16px;color:var(--red);font-size:14px}
+main{max-width:1240px;margin:auto;padding:16px}
+section[data-v]{display:none}section[data-v].on{display:block}
+</style>
+<header>
+  <div class="bar">
+    <h1>Mon administratif</h1>
+    <select id="year" aria-label="Année"></select>
+    <button class="pri" id="add">+ Ajouter</button>
+  </div>
+  <nav id="nav">
+    <a href="#accueil">Accueil</a><a href="#documents">Documents</a><a href="#contrats">Contrats</a><a href="#biens">Locatif</a><a href="#rapports">Rapports</a><a href="#reglages">Réglages</a>
+  </nav>
+</header>
+<div id="maj-bandeau" hidden></div>
+<div id="status" role="status"></div>
+
+<main>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:2px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:20px}
+.hero>div{background:var(--card);padding:18px}
+.big{font:700 clamp(36px,7vw,56px)/1.05 "Inter Tight",sans-serif;margin:6px 0}
+.strips{display:grid;gap:2px;background:var(--line);padding:0!important}
+.strips div{background:var(--card);padding:12px 18px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.strips b{font:600 22px "Inter Tight",sans-serif}
+.alert b{color:var(--red)}
+@media(max-width:640px){.hero{grid-template-columns:minmax(0,1fr)}}
+.list{display:grid;gap:8px;margin-bottom:24px}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer;text-align:start;width:100%}
+.row .t{font-weight:600}.row .s{color:var(--mute);font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.dot.in{background:var(--pos)}.dot.out{background:var(--out)}.dot.miss{background:var(--red)}
+.amt{font-weight:600;white-space:nowrap}.amt.in{color:var(--pos)}
+.empty{padding:20px;border:1px dashed var(--line);border-radius:10px;color:var(--mute)}
+.clip{font-size:13px;color:var(--mute)}
+</style>
+<section data-v="accueil">
+  <div class="hero">
+    <div>
+      <div class="mute" id="k-lab">Solde de l'année</div>
+      <div class="big" id="k-solde">—</div>
+      <div class="mute" id="k-sub">Revenus moins dépenses enregistrés</div>
+    </div>
+    <div class="strips">
+      <div><span>Revenus</span><b id="k-rev">—</b></div>
+      <div><span>Dépenses</span><b id="k-dep">—</b></div>
+      <div class="alert"><span>Pièces locatives manquantes</span><b id="k-miss">—</b></div>
+      <div><span>Échéances sous 60 jours</span><b id="k-ech">—</b></div>
+    </div>
+  </div>
+  <h2>Rechercher</h2>
+  <input id="q" type="search" placeholder="Ex. assureur logement, EDF, fiche de paie mars…" style="margin-bottom:10px">
+  <div class="list" id="q-res"></div>
+  <h2>À ne pas oublier</h2>
+  <div class="list" id="todo"></div>
+  <h2>Derniers documents</h2>
+  <div class="list" id="recent"></div>
+</section>
+
+<style>
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:12px}
+.tot{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:12px;font-weight:600}
+</style>
+<section data-v="documents">
+  <h2>Documents</h2>
+  <div class="filters">
+    <input id="f-q" type="search" placeholder="Rechercher">
+    <select id="f-cat"></select>
+    <select id="f-bien"></select>
+    <select id="f-sens"><option value="">Tous les sens</option><option value="in">Revenus</option><option value="out">Dépenses</option><option value="none">Sans montant</option></select>
+  </div>
+  <div class="tot" id="doc-tot"></div>
+  <div class="list" id="doc-list"></div>
+</section>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-bottom:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:6px;align-content:start}
+.card .k{font-size:13px;color:var(--mute)}
+.card .v{font:600 20px "Inter Tight",sans-serif}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--panel)}
+.tag.red{background:var(--red);color:#fff}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.head h2{margin:0}
+</style>
+<section data-v="contrats">
+  <div class="head"><h2>Contrats et fournisseurs</h2><button id="add-ct">+ Contrat</button></div>
+  <p class="mute" id="ct-total"></p>
+  <div id="ct-list"></div>
+</section>
+
+<style>
+.bien{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:16px;overflow:hidden}
+.bien-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:16px;background:var(--panel)}
+.bien-top h3{font-size:22px}
+.bien-body{padding:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:760px){.bien-body{grid-template-columns:minmax(0,1fr)}}
+.chk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.meter{grid-column:1/-1;height:6px;background:var(--panel);border-radius:3px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--pos)}
+.meter.miss i{background:var(--red)}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.nums div{background:var(--bg);border-radius:8px;padding:10px}
+.nums b{display:block;font:600 18px "Inter Tight",sans-serif}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+</style>
+<section data-v="biens">
+  <div class="head"><h2>Gestion locative</h2><button id="add-bien">+ Bien</button></div>
+  <div id="bien-list"></div>
+</section>
+
+<style>
+.chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;height:220px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 10px 0;margin-bottom:6px}
+.col{display:flex;gap:2px;align-items:end;height:100%;position:relative}
+.col i{flex:1;background:var(--pos);border-radius:3px 3px 0 0;min-height:1px}
+.col i.o{background:var(--out)}
+.mlab{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;padding:0 10px;font-size:13px;color:var(--mute);text-align:center;margin-bottom:8px}
+.legend{display:flex;gap:16px;font-size:14px;margin-bottom:24px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--pos)}
+.legend span.o::before{background:var(--out)}
+.hb{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;font-size:15px}
+.hb div{height:12px;background:var(--panel);border-radius:3px;overflow:hidden}.hb div i{display:block;height:100%;background:var(--out)}
+.hb.in div i{background:var(--pos)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:end}th:first-child,td:first-child{text-align:start}
+th{font-size:14px;color:var(--mute);font-weight:600}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.hb{grid-template-columns:minmax(0,8em) minmax(0,1fr) auto}}
+</style>
+<section data-v="rapports">
+  <h2 id="r-title">Revenus et dépenses</h2>
+  <div class="chart" id="r-months"></div>
+  <div class="mlab"><span>J</span><span>F</span><span>M</span><span>A</span><span>M</span><span>J</span><span>J</span><span>A</span><span>S</span><span>O</span><span>N</span><span>D</span></div>
+  <div class="legend"><span>Revenus</span><span class="o">Dépenses</span></div>
+  <h2>Par catégorie</h2>
+  <div id="r-cats" style="margin-bottom:24px"></div>
+  <h2>Par bien locatif</h2>
+  <div id="r-biens"></div>
+</section>
+
+<style>
+.reg{display:grid;gap:16px;max-width:720px}
+.reg .card{gap:10px}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;white-space:pre-wrap;word-break:break-all;font-size:13px}
+.qr{background:#fff;padding:10px;border-radius:8px;width:max-content}.qr img{display:block;width:200px;height:200px}
+#maj-bandeau{background:var(--ink);color:var(--bg)}
+#maj-bandeau div{max-width:1240px;margin:auto;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#maj-bandeau button{background:var(--bg);color:var(--ink);border:0}
+</style>
+<section data-v="reglages">
+  <h2>Réglages</h2>
+  <div class="reg">
+    <div class="card"><h3>Version</h3><p id="r-version" style="margin:0"></p><div class="acts" style="margin:0"><button id="r-maj" hidden>Installer la mise à jour</button></div><p class="mute" id="r-maj-msg" style="margin:0"></p></div>
+    <div class="card"><h3>Connexion</h3><p id="r-auth" style="margin:0"></p><div class="acts" style="margin:0"><button id="r-logout" hidden>Se déconnecter</button></div></div>
+    <div class="card" id="r-secu" hidden>
+      <h3>Préparer la connexion par mot de passe + code</h3>
+      <p class="mute" style="margin:0">À faire avant d'exposer l'appli sur Internet. Choisis un mot de passe de 12 caractères ou plus : l'appli te donne les lignes à copier dans <b>admin.env</b> et un QR code à scanner avec ton appli d'authentification.</p>
+      <input id="s-mdp" type="password" autocomplete="new-password" placeholder="Nouveau mot de passe">
+      <button id="s-gen">Générer</button>
+      <div id="s-res" hidden><div class="qr" id="s-qr"></div><pre id="s-lignes"></pre><button id="s-copier">Copier les lignes</button><p class="mute">Colle-les dans admin.env, puis Container Manager → Projet → Arrêter → Démarrer.</p></div>
+    </div>
+    <div class="card"><h3>Tes données</h3><p class="mute" style="margin:0">Tout est enregistré sur le NAS dans le dossier <b>data</b> du projet (base admin.db et dossier fichiers). Inclus-le dans Hyper Backup.</p></div>
+  </div>
+</section>
+
+</main>
+
+<style>
+dialog{border:0;border-radius:14px;padding:0;width:min(640px,96vw);max-height:92vh;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.5)}
+dialog form{display:grid;gap:12px;padding:20px}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+@media(max-width:520px){.g2{grid-template-columns:minmax(0,1fr)}}
+label{display:grid;gap:4px;font-size:14px;font-weight:500}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:14px;display:grid;gap:8px}
+.foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.foot .sp{flex:1}
+.exp{display:grid;grid-template-columns:minmax(0,1fr) 5em 44px;gap:6px;margin-bottom:6px}
+.exp button{padding:0}
+.ai{font-size:14px;color:var(--mute)}
+</style>
+<dialog id="dlg-doc"><form method="dialog" id="f-doc">
+  <h2 id="doc-h">Nouveau document</h2>
+  <div class="drop">
+    <label>Fichier (PDF ou photo)<input type="file" id="d-file" accept="application/pdf,image/*"></label>
+    <div id="d-cur" class="clip"></div>
+  </div>
+  <label>Libellé<input id="d-title" required placeholder="Ex. Facture EDF janvier"></label>
+  <div class="g2">
+    <label>Catégorie<select id="d-cat"></select></label>
+    <label>Sens<select id="d-sens"><option value="out">Dépense</option><option value="in">Revenu</option><option value="none">Sans montant</option></select></label>
+    <label>Montant (€)<input id="d-amt" type="number" step="0.01" inputmode="decimal"></label>
+    <label>Date<input id="d-date" type="date" required></label>
+    <label>Émetteur / organisme<input id="d-from" placeholder="EDF, employeur, MAIF…"></label>
+    <label>Bien concerné<select id="d-bien"></select></label>
+  </div>
+  <label>Notes<textarea id="d-notes" rows="2" placeholder="Période, n° de contrat, n° client…"></textarea></label>
+  <div class="foot"><button type="button" class="warn" id="d-del" hidden>Supprimer</button><span class="sp"></span><button value="cancel" formnovalidate>Annuler</button><button class="pri" id="d-save" value="ok">Enregistrer</button></div>
+</form></dialog>
+
+<dialog id="dlg-ct"><form method="dialog" id="f-ct">
+  <h2 id="ct-h">Nouveau contrat</h2>
+  <div class="g2">
+    <label>Type<select id="c-type"></select></label>
+    <label>Fournisseur / assureur<input id="c-four" required placeholder="MAIF, EDF, Free…"></label>
+    <label>Objet<input id="c-objet" placeholder="Résidence principale, Clio…"></label>
+    <label>N° de contrat / client<input id="c-num"></label>
+    <label>Montant (€)<input id="c-amt" type="number" step="0.01" inputmode="decimal"></label>
+    <label>Périodicité<select id="c-per"><option value="12">Mensuel</option><option value="4">Trimestriel</option><option value="1">Annuel</option></select></label>
+    <label>Date d'échéance / renouvellement<input id="c-ech" type="date"></label>
+    <label>Bien concerné<select id="c-bien"></select></label>
+  </div>
+  <label>Contact (téléphone, espace client)<input id="c-contact"></label>
+  <label>Pièce jointe (attestation, conditions)<input type="file" id="c-file" accept="application/pdf,image/*"></label>
+  <div id="c-cur" class="clip"></div>
+  <label>Notes<textarea id="c-notes" rows="2"></textarea></label>
+  <div class="foot"><button type="button" class="warn" id="c-del" hidden>Supprimer</button><span class="sp"></span><button value="cancel" formnovalidate>Annuler</button><button class="pri" value="ok">Enregistrer</button></div>
+</form></dialog>
+
+<dialog id="dlg-bien"><form method="dialog" id="form-bien">
+  <h2 id="b-h">Nouveau bien</h2>
+  <div class="g2">
+    <label>Nom<input id="b-name" required placeholder="Studio Lyon"></label>
+    <label>Régime<select id="b-reg"><option value="lmnp">LMNP (meublé)</option><option value="pinel">Pinel</option><option value="nu">Location nue</option><option value="autre">Autre</option></select></label>
+    <label>Adresse<input id="b-addr"></label>
+    <label>Locataire<input id="b-loc"></label>
+    <label>Loyer mensuel HC (€)<input id="b-loyer" type="number" step="0.01" inputmode="decimal"></label>
+    <label>Charges mensuelles (€)<input id="b-charges" type="number" step="0.01" inputmode="decimal"></label>
+    <label>Début du bail<input id="b-bail" type="date"></label>
+    <label id="b-pinel-l">Fin d'engagement Pinel<input id="b-pinel" type="date"></label>
+  </div>
+  <div>
+    <h3 style="margin-bottom:6px">Pièces attendues chaque année</h3>
+    <p class="mute" style="margin:0 0 8px">Catégorie et nombre de pièces à réunir par an (ex. 4 appels de charges de copropriété).</p>
+    <div id="b-exp"></div>
+    <div class="acts"><button type="button" id="b-add-exp">+ Pièce</button><button type="button" id="b-reset-exp">Liste par défaut du régime</button></div>
+  </div>
+  <label>Notes<textarea id="b-notes" rows="2" placeholder="Cabinet comptable, prêt, syndic…"></textarea></label>
+  <div class="foot"><button type="button" class="warn" id="b-del" hidden>Supprimer</button><span class="sp"></span><button value="cancel" formnovalidate>Annuler</button><button class="pri" value="ok">Enregistrer</button></div>
+</form></dialog>
+
+<dialog id="dlg-add"><form method="dialog" style="gap:8px">
+  <h2>Ajouter</h2>
+  <button value="doc" class="pri">Un document (facture, fiche de paie…)</button>
+  <button value="ct">Un contrat (assurance, énergie…)</button>
+  <button value="bien">Un bien locatif</button>
+  <button value="cancel">Annuler</button>
+</form></dialog>
+
+
+<style>
+#login{position:fixed;inset:0;z-index:20;background:var(--panel);display:grid;place-items:center;padding:16px}
+#login form{background:var(--card);border-radius:14px;padding:24px;width:min(380px,100%);display:grid;gap:12px}
+#login h1{font-size:28px}
+#l-err{color:var(--red);font-size:14px;margin:0}
+a.btn{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:8px;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:600}
+</style>
+<div id="login" hidden><form id="f-login">
+  <h1>Mon administratif</h1>
+  <p class="mute" style="margin:0">Connexion requise.</p>
+  <a class="btn" id="l-google" href="/login/google" hidden>Se connecter avec Google</a>
+  <div id="l-mdp" hidden style="display:grid;gap:12px">
+    <input id="l-pass" type="password" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe">
+    <input id="l-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="Code à 6 chiffres" aria-label="Code à 6 chiffres">
+    <button class="pri">Se connecter</button>
+  </div>
+  <p id="l-err"></p>
+</form></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
