@@ -43,7 +43,7 @@ section[data-v]{display:none}section[data-v].on{display:block}
     <button class="pri" id="add">+ Ajouter</button>
   </div>
   <nav id="nav">
-    <a href="#accueil">Accueil</a><a href="#documents">Documents</a><a href="#contrats">Contrats</a><a href="#biens">Locatif</a><a href="#rapports">Rapports</a><a href="#reglages">Réglages</a>
+    <a href="#accueil">Accueil</a><a href="#documents">Documents</a><a href="#contrats">Contrats</a><a href="#biens">Locatif</a><a href="#importer">Importer</a><a href="#rapports">Rapports</a><a href="#reglages">Réglages</a>
   </nav>
 </header>
 <div id="maj-bandeau" hidden></div>
@@ -173,6 +173,27 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 </section>
 
 <style>
+.dropz{display:grid;place-items:center;gap:8px;text-align:center;border:2px dashed var(--line);border-radius:12px;padding:32px 16px;background:var(--card);cursor:pointer;margin-bottom:12px}
+.dropz.over{border-color:var(--red)}
+.dropz b{font:600 20px "Inter Tight",sans-serif}
+.prog{display:grid;gap:4px;margin-bottom:20px;font-size:14px}
+.prog div{display:flex;justify-content:space-between;gap:10px;padding:6px 10px;background:var(--card);border-radius:8px}
+.prog .ko{color:var(--red)}
+</style>
+<section data-v="importer">
+  <h2>Importer des documents</h2>
+  <label class="dropz" id="dropz">
+    <b>Dépose tes PDF et photos ici</b>
+    <span class="mute">ou touche pour les choisir · plusieurs à la fois · documents scannés acceptés</span>
+    <input type="file" id="imp-files" multiple accept="application/pdf,image/*" hidden>
+  </label>
+  <p class="mute">Chaque document est lu sur le NAS (texte du PDF, ou reconnaissance des caractères pour un scan) : émetteur, montant, date et bien sont devinés. Il arrive dans « À classer » ; il ne compte dans les totaux et les pièces locatives qu'une fois validé.</p>
+  <div class="prog" id="imp-prog"></div>
+  <div class="head"><h2>À classer</h2><span class="mute" id="ac-n"></span></div>
+  <div class="list" id="a-classer"></div>
+</section>
+
+<style>
 .reg{display:grid;gap:16px;max-width:720px}
 .reg .card{gap:10px}
 pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;white-space:pre-wrap;word-break:break-all;font-size:13px}
@@ -218,6 +239,7 @@ label{display:grid;gap:4px;font-size:14px;font-weight:500}
   <div class="drop">
     <label>Fichier (PDF ou photo)<input type="file" id="d-file" accept="application/pdf,image/*"></label>
     <div id="d-cur" class="clip"></div>
+    <div class="ai" id="d-lu"></div>
   </div>
   <label>Libellé<input id="d-title" required placeholder="Ex. Facture EDF janvier"></label>
   <div class="g2">

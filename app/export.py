@@ -32,7 +32,7 @@ def dossier_comptable(store: Store, bien_id: str, an: int) -> tuple[str, bytes]:
     if not bien:
         raise KeyError(bien_id)
     docs = store.lister("docs")
-    pieces = sorted((d for d in docs if d.get("bienId") == bien_id and annee(d.get("date")) == an), key=lambda d: d.get("date") or "")
+    pieces = sorted((d for d in docs if not d.get("aClasser") and d.get("bienId") == bien_id and annee(d.get("date")) == an), key=lambda d: d.get("date") or "")
     base = _propre(f"{bien.get('name', 'Bien')} {REGIMES.get(bien.get('regime'), '')} {an}")
 
     lignes = ["Date;Catégorie;Libellé;Émetteur;Montant;Sens;Fichier;Notes"]

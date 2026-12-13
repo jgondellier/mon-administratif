@@ -101,6 +101,6 @@ def pieces_attendues(bien: dict, documents: list[dict], an: int) -> list[dict]:
     res = []
     for e in bien.get("expected") or []:
         cat, n = e.get("cat"), max(1, int(e.get("n") or 1))
-        recu = sum(1 for d in documents if d.get("bienId") == bien.get("id") and d.get("cat") == cat and annee(d.get("date")) == an)
+        recu = sum(1 for d in documents if not d.get("aClasser") and d.get("bienId") == bien.get("id") and d.get("cat") == cat and annee(d.get("date")) == an)
         res.append({"cat": cat, "n": n, "got": recu, "ok": recu >= n})
     return res

@@ -114,3 +114,31 @@ def test_session_et_ip(monkeypatch):
     assert auth.session_valide({"mode": "google", "user": "moi@gmail.com", "debut": 0}, 100)
     assert not auth.session_valide({"mode": "google", "user": "pirate@gmail.com", "debut": 0}, 100)
     assert auth.ip_depuis_entetes({"X-Forwarded-For": "6.6.6.6, 1.2.3.4"}) == "1.2.3.4"
+
+
+def test_import_en_lot_et_recherche(tmp_path, monkeypatch):
+    pytest.importorskip("reportlab")
+    from reportlab.pdfgen import canvas
+
+    p = tmp_path / "facture.pdf"
+    c = canvas.Canvas(str(p))
+    for i, l in enumerate(["SUEZ Eau France", "Facture du 05/01/2026", "N° contrat : 4567812", "Total à payer : 112,05 €",
+                           "Compteur situé au 12 rue des Lilas"]):
+        c.drawString(60, 780 - 18 * i, l)
+    c.save()
+    cl = client(tmp_path / "data", monkeypatch)
+    b = cl.post("/api/biens", json={"name": "Studio", "adresse": "12 rue des Lilas", "expected": [{"cat": "eau", "n": 1}]}, headers=H).json()
+    r = cl.post("/api/importer", files={"fichier": ("scan.pdf", p.read_bytes(), "application/pdf")}, headers=H).json()
+    d = r["doc"]
+    assert r["methode"] == "texte" and d["aClasser"] is True
+    assert d["emetteur"] == "Suez" and d["montant"] == 112.05 and d["date"] == "2026-01-05" and d["bienId"] == b["id"]
+    # un document à classer ne compte pas dans les pièces reçues
+    donnees = cl.get("/api/donnees").json()
+    assert not pieces_attendues(donnees["biens"][0], donnees["docs"], 2026)[0]["ok"]
+    # recherche dans le texte du fichier
+    assert cl.get("/api/recherche?q=4567812").json()["docs"] == [d["id"]]
+    assert cl.get("/api/recherche?q=introuvable").json()["docs"] == []
+    # analyse d'un fichier déjà lu : texte en cache
+    assert cl.post(f"/api/analyser/{d['assetId']}", headers=H).json()["methode"] == "cache"
+    # un fichier rattaché ne peut pas être supprimé seul
+    assert cl.delete(f"/api/fichiers/{d['assetId']}", headers=H).status_code == 409

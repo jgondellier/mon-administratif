@@ -11,6 +11,7 @@ pour un NAS Synology. Tes données ne quittent jamais le NAS.
 - [Exposer sur Internet](#exposer-sur-internet)
 - [Mettre à jour](#mettre-à-jour)
 - [Utiliser l'appli](#utiliser-lappli)
+- [Lecture automatique des documents](#lecture-automatique-des-documents)
 - [Sauvegarder](#sauvegarder)
 - [Développer](#développer)
 - [Publier une nouvelle version](#publier-une-nouvelle-version)
@@ -140,6 +141,34 @@ celui de pea-tracker continue de gérer pea-tracker.
 
 La recherche de l'accueil couvre tout : « assureur logement », « EDF », « fiche de paie mars ».
 
+## Lecture automatique des documents
+
+Sans IA et sans rien envoyer hors du NAS :
+
+1. **PDF « texte »** (factures téléchargées, fiches de paie, avis d'impôt) : le texte est extrait
+   directement (poppler), instantanément.
+2. **PDF scanné ou photo** : la page est convertie en image puis lue par **Tesseract** (OCR, en
+   français). Compte quelques secondes par page sur un DS718+ ; seules les 3 premières pages sont lues.
+3. Des règles devinent l'**émetteur** (TotalEnergies, EDF, Suez, Veolia, BNP Paribas, assureurs,
+   impôts…), le **type** (fiche de paie, taxe foncière, appel de charges, quittance, tableau
+   d'amortissement…), le **montant** (« Net payé » sur une fiche de paie, « Total à payer » /
+   « Montant TTC » sur une facture), la **date**, la **période**, les **n° de contrat / client /
+   PDL** et le **bien** (son adresse ou son nom apparaît dans le document).
+
+Le texte lu est conservé : la recherche de l'accueil trouve aussi un mot présent *dans* le
+document (un n° de contrat, un nom de rue…).
+
+**Un seul document** : + Ajouter → Un document → choisis le fichier, les champs se remplissent.
+
+**Beaucoup de documents** (par exemple tes scans sur Google Drive) : onglet **Importer**, dépose
+tous les fichiers d'un coup. Pour Google Drive : sélectionne le dossier sur drive.google.com →
+**Télécharger** (Drive en fait un zip) → décompresse-le sur ton PC → dépose les fichiers dans
+l'onglet Importer. Chaque document arrive dans **À classer** ; ouvre-le, corrige si besoin et
+**Valider**. Tant qu'il n'est pas validé, il ne compte ni dans les totaux ni dans les pièces locatives.
+
+Pour ajouter un fournisseur ou corriger une facture mal lue : listes `FOURNISSEURS`, `TYPES` et
+`MONTANTS` dans `app/lecture.py`, puis une nouvelle version.
+
 ## Sauvegarder
 
 Tout est dans `/docker/mon-administratif/data` : `admin.db` (les fiches) et `fichiers/`
@@ -161,6 +190,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 | `app/store.py` | base SQLite et dossier des fichiers |
 | `app/referentiel.py` | catégories, types de contrats, pièces attendues par régime |
 | `app/export.py` | dossier comptable zip |
+| `app/lecture.py` | lecture des PDF et photos (texte, OCR) et règles par fournisseur |
 | `app/auth.py` | connexion Google ou mot de passe + code |
 | `app/maj.py` | détection des versions GitHub, appel à Watchtower |
 | `app/static/` | interface (HTML + JavaScript, sans dépendance) |

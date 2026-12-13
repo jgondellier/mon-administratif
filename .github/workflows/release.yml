@@ -39,7 +39,8 @@ jobs:
       - name: Tests
         if: steps.v.outputs.existe != '1'
         run: |
-          pip install -r requirements.txt pytest
+          sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-fra
+          pip install -r requirements.txt pytest reportlab pillow
           python -m pytest -q
 
       - uses: docker/setup-qemu-action@v3

@@ -36,10 +36,12 @@ const S={docs:[],contrats:[],biens:[],year:now.getFullYear()};
 
 /* ---------- calculs ---------- */
 const amt=d=>+d.montant||0;
-const ydocs=()=>S.docs.filter(d=>yr(d.date)===S.year);
+const actifs=()=>S.docs.filter(d=>!d.aClasser);
+const ydocs=()=>actifs().filter(d=>yr(d.date)===S.year);
+let HITS={docs:new Set(),contrats:new Set()};
 const bienName=id=>S.biens.find(b=>b.id===id)?.name||'';
 function checklist(b,y){
-  return (b.expected||[]).map(e=>{const got=S.docs.filter(d=>d.bienId===b.id&&d.cat===e.cat&&yr(d.date)===y).length;return{...e,got,ok:got>=e.n}});
+  return (b.expected||[]).map(e=>{const got=actifs().filter(d=>d.bienId===b.id&&d.cat===e.cat&&yr(d.date)===y).length;return{...e,got,ok:got>=e.n}});
 }
 function nextEch(c){
   if(!c.echeance)return'';let[y,m,d]=c.echeance.split('-').map(Number);let s=`${y}-${pad(m)}-${pad(d)}`;
@@ -51,14 +53,14 @@ const daysTo=s=>Math.round((new Date(s+'T12:00')-new Date(TODAY+'T12:00'))/864e5
 function docRow(d){
   const s=d.sens||'none';
   const sub=[CAT[d.cat]?.lab,d.emetteur,d.bienId&&bienName(d.bienId)].filter(Boolean).map(esc).join(' · ');
-  return `<button class="row" data-doc="${esc(d.id)}"><span class="dot ${esc(s)}"></span><span><span class="t">${esc(d.title)}</span><br><span class="s">${fd(d.date)} · ${sub}${d.assetId?' · 📎':''}</span></span><span class="amt ${esc(s)}">${s==='none'?'':(s==='in'?'+':'−')+E(amt(d))}</span></button>`;
+  return `<button class="row" data-doc="${esc(d.id)}"><span class="dot ${esc(s)}"></span><span><span class="t">${esc(d.title)}</span><br><span class="s">${d.aClasser?'<b style="color:var(--red)">À classer</b> · ':''}${fd(d.date)}${sub?' · '+sub:''}${d.assetId?' · 📎':''}</span></span><span class="amt ${esc(s)}">${s==='none'?'':(s==='in'?'+':'−')+E(amt(d))}</span></button>`;
 }
 function ctRow(c){
   const n=nextEch(c);
   return `<button class="row" data-ct="${esc(c.id)}"><span class="dot"></span><span><span class="t">${esc(c.fournisseur)} — ${esc(CTL[c.type]?.l||'')}</span><br><span class="s">${esc(c.objet||'')}${c.numero?' · n° '+esc(c.numero):''}${n?' · échéance '+fd(n):''}</span></span><span class="amt">${c.montant?E(c.montant)+({12:'/mois',4:'/trim.',1:'/an'}[c.per]||''):''}</span></button>`;
 }
 function renderYears(){
-  const ys=new Set([now.getFullYear(),now.getFullYear()-1,...S.docs.map(d=>yr(d.date)).filter(Boolean)]);
+  const ys=new Set([now.getFullYear(),now.getFullYear()-1,...actifs().map(d=>yr(d.date)).filter(Boolean)]);
   const list=[...ys].sort((a,b)=>b-a);const sel=$('#year');
   const key=list.join();if(sel.dataset.k!==key){sel.innerHTML=list.map(y=>`<option>${y}</option>`).join('');sel.dataset.k=key}
   sel.value=S.year;
@@ -76,12 +78,14 @@ function renderHome(){
   $('#k-ech').textContent=ech.length;
   const pinel=S.biens.filter(b=>b.regime==='pinel'&&b.finPinel&&daysTo(b.finPinel)<=365&&daysTo(b.finPinel)>=0);
   let h='';
+  const nac=S.docs.filter(d=>d.aClasser).length;
+  if(nac)h+=`<a class="row" href="#importer" style="text-decoration:none;color:inherit"><span class="dot miss"></span><span><span class="t">${nac} document${nac>1?'s':''} à classer</span><br><span class="s">Importés, à vérifier avant de compter dans les totaux</span></span><span></span></a>`;
   for(const x of ech)h+=`<button class="row" data-ct="${esc(x.c.id)}"><span class="dot miss"></span><span><span class="t">${esc(x.c.fournisseur)} : échéance le ${fd(x.n)}</span><br><span class="s">${esc(CTL[x.c.type]?.l||'')} · dans ${daysTo(x.n)} jours — pense à comparer ou résilier</span></span><span></span></button>`;
   for(const b of pinel)h+=`<a class="row" href="#biens" style="text-decoration:none;color:inherit"><span class="dot miss"></span><span><span class="t">${esc(b.name)} : fin d'engagement Pinel le ${fd(b.finPinel)}</span><br><span class="s">Prolongation ou sortie du dispositif à décider</span></span><span></span></a>`;
   for(const{b,c}of todo.slice(0,12))h+=`<a class="row" href="#biens" style="text-decoration:none;color:inherit"><span class="dot miss"></span><span><span class="t">${esc(b.name)} : ${esc(CAT[c.cat]?.lab||c.cat)}</span><br><span class="s">${c.got} / ${c.n} pièce${c.n>1?'s':''} pour ${S.year} (${esc(REG[b.regime]||'')})</span></span><span class="amt" style="color:var(--red)">−${c.n-c.got}</span></a>`;
   if(todo.length>12)h+=`<a class="row" href="#biens" style="text-decoration:none;color:inherit"><span></span><span class="t">… et ${todo.length-12} autres lignes dans Locatif</span><span></span></a>`;
   $('#todo').innerHTML=h||`<div class="empty">${S.biens.length?'Rien à signaler pour '+S.year+' : toutes les pièces attendues sont là.':'Ajoute tes biens locatifs pour suivre les pièces à réunir chaque année (LMNP, Pinel…).'}</div>`;
-  const rec=[...S.docs].sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,6);
+  const rec=[...actifs()].sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,6);
   $('#recent').innerHTML=rec.map(docRow).join('')||`<div class="empty">Aucun document. Touche « + Ajouter » et dépose une facture ou une fiche de paie.</div>`;
   renderSearch();
 }
@@ -89,8 +93,8 @@ function renderSearch(){
   const q=norm($('#q').value).split(/\s+/).filter(Boolean);
   if(!q.length){$('#q-res').innerHTML='';return}
   const hit=h=>q.every(t=>h.includes(t));
-  const cs=S.contrats.filter(c=>hit(norm([c.fournisseur,c.objet,c.numero,c.notes,c.contact,CTL[c.type]?.l,CTL[c.type]?.w,bienName(c.bienId)].join(' '))));
-  const ds=S.docs.filter(d=>hit(norm([d.title,d.emetteur,d.notes,CAT[d.cat]?.lab,CAT[d.cat]?.g,bienName(d.bienId),d.date,fd(d.date),d.fileName].join(' ')))).sort((a,b)=>a.date<b.date?1:-1).slice(0,30);
+  const cs=S.contrats.filter(c=>HITS.contrats.has(c.id)||hit(norm([c.fournisseur,c.objet,c.numero,c.notes,c.contact,CTL[c.type]?.l,CTL[c.type]?.w,bienName(c.bienId)].join(' '))));
+  const ds=S.docs.filter(d=>HITS.docs.has(d.id)||hit(norm([d.title,d.emetteur,d.notes,CAT[d.cat]?.lab,CAT[d.cat]?.g,bienName(d.bienId),d.date,fd(d.date),d.fileName].join(' ')))).sort((a,b)=>a.date<b.date?1:-1).slice(0,30);
   $('#q-res').innerHTML=cs.map(ctRow).join('')+ds.map(docRow).join('')||`<div class="empty">Aucun résultat.</div>`;
 }
 function renderDocs(){
@@ -115,7 +119,7 @@ function renderCts(){
 function renderBiens(){
   if(!S.biens.length){$('#bien-list').innerHTML=`<div class="empty">Ajoute tes appartements. Pour chacun, l'application suit les pièces attendues dans l'année (taxe foncière, PNO, appels de charges, intérêts d'emprunt…) et prépare le dossier pour le cabinet comptable.</div>`;return}
   $('#bien-list').innerHTML=S.biens.map(b=>{
-    const cl=checklist(b,S.year),ds=S.docs.filter(d=>d.bienId===b.id&&yr(d.date)===S.year);
+    const cl=checklist(b,S.year),ds=actifs().filter(d=>d.bienId===b.id&&yr(d.date)===S.year);
     const rev=ds.filter(d=>d.sens==='in').reduce((a,d)=>a+amt(d),0),dep=ds.filter(d=>d.sens==='out').reduce((a,d)=>a+amt(d),0);
     const miss=cl.reduce((a,c)=>a+Math.max(0,c.n-c.got),0),need=cl.reduce((a,c)=>a+c.n,0);
     let extra='';
@@ -139,19 +143,27 @@ function renderReports(){
   if(!S.biens.length){$('#r-biens').innerHTML='<div class="empty">Aucun bien.</div>';return}
   $('#r-biens').innerHTML=`<table class="stack"><thead><tr><th>Bien</th><th>Loyers</th><th>Charges</th><th>Résultat</th><th>Pièces</th></tr></thead><tbody>${S.biens.map(b=>{const x=ds.filter(d=>d.bienId===b.id);const r=x.filter(d=>d.sens==='in').reduce((a,d)=>a+amt(d),0),c=x.filter(d=>d.sens==='out').reduce((a,d)=>a+amt(d),0);const cl=checklist(b,S.year);return `<tr><td>${esc(b.name)} <span class="mute">${esc(REG[b.regime]||'')}</span></td><td>${E(r)}</td><td>${E(c)}</td><td><b>${E(r-c)}</b></td><td>${cl.filter(z=>z.ok).length} / ${cl.length} postes</td></tr>`}).join('')}</tbody></table>`;
 }
-function render(){renderYears();renderHome();renderDocs();renderCts();renderBiens();renderReports()}
+function renderImport(){
+  const ac=S.docs.filter(d=>d.aClasser).sort((a,b)=>(b.created||0)-(a.created||0));
+  $('#ac-n').textContent=ac.length?ac.length+' document'+(ac.length>1?'s':''):'';
+  $('#a-classer').innerHTML=ac.map(docRow).join('')||'<div class="empty">Rien à classer.</div>';
+}
+function render(){renderYears();renderHome();renderDocs();renderCts();renderBiens();renderReports();renderImport()}
 
 /* étiquettes des cellules de tableau sur téléphone */
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
 
 /* ---------- navigation ---------- */
-const VIEWS=['accueil','documents','contrats','biens','rapports','reglages'];
+const VIEWS=['accueil','documents','contrats','biens','importer','rapports','reglages'];
 function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'accueil';
   document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===v));
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+v));}
 addEventListener('hashchange',route);route();
 $('#year').onchange=e=>{S.year=+e.target.value;render()};
-$('#q').oninput=renderSearch;
+let rechT=0;
+$('#q').oninput=()=>{renderSearch();clearTimeout(rechT);const q=$('#q').value.trim();
+  if(q.length<3){HITS={docs:new Set(),contrats:new Set()};return}
+  rechT=setTimeout(async()=>{try{const r=await api('/api/recherche?q='+encodeURIComponent(q));if($('#q').value.trim()!==q)return;HITS={docs:new Set(r.docs),contrats:new Set(r.contrats)};renderSearch()}catch{}},350)};
 ['#f-q','#f-cat','#f-bien','#f-sens'].forEach(s=>$(s).addEventListener('input',renderDocs));
 
 /* ---------- données ---------- */
@@ -174,11 +186,12 @@ function armDelete(btn,fn){btn.dataset.arm='';btn.textContent='Supprimer';btn.on
 const numOrNull=v=>v===''?null:+v;
 
 /* ---------- document ---------- */
-const dd=$('#dlg-doc');let docFile=null,docEdit=null;
+const dd=$('#dlg-doc');let docFile=null,docEdit=null,docAsset=null,docSaved=false;
 $('#d-cat').onchange=()=>{$('#d-sens').value=CAT[$('#d-cat').value]?.s||'out'};
 function openDoc(d,pre={}){
-  docEdit=d||null;docFile=null;$('#f-doc').reset();
-  $('#doc-h').textContent=d?'Modifier le document':'Nouveau document';
+  docEdit=d||null;docFile=null;docAsset=null;docSaved=false;$('#f-doc').reset();$('#d-lu').textContent='';
+  $('#doc-h').textContent=d?.aClasser?'À classer : vérifie puis valide':d?'Modifier le document':'Nouveau document';
+  $('#d-save').textContent=d?.aClasser?'Valider':'Enregistrer';
   $('#d-bien').innerHTML=bienOpts();
   const v=d||{date:TODAY,cat:'elec',sens:'out',...pre};
   $('#d-title').value=v.title||'';$('#d-cat').value=v.cat||'elec';$('#d-sens').value=v.sens||'out';$('#d-amt').value=v.montant??'';
@@ -187,17 +200,39 @@ function openDoc(d,pre={}){
   $('#d-del').hidden=!d;if(d)armDelete($('#d-del'),async()=>{await del('docs',d.id);dd.close()});
   dd.showModal();
 }
-$('#d-file').onchange=e=>{docFile=e.target.files[0]||null};
+const LU={texte:'texte du PDF',ocr:'reconnaissance des caractères (scan)',cache:'texte déjà lu',aucune:''};
+function remplir(ch,tout){
+  const set=(id,v)=>{const el=$(id);if(v==null||v==='')return;if(tout||!el.value)el.value=v};
+  set('#d-title',ch.title);if(ch.cat&&(tout||!docEdit)){$('#d-cat').value=ch.cat;$('#d-sens').value=ch.sens||CAT[ch.cat]?.s||'out'}
+  set('#d-amt',ch.montant);set('#d-date',ch.date);set('#d-from',ch.emetteur);set('#d-notes',ch.notes);
+  if(ch.bienId&&(tout||!$('#d-bien').value))$('#d-bien').value=ch.bienId;
+}
+$('#d-file').onchange=async e=>{
+  docFile=e.target.files[0]||null;if(!docFile)return;
+  const msg=$('#d-lu'),btn=$('#d-save');btn.disabled=true;msg.textContent='Envoi et lecture du document…';
+  try{
+    if(docAsset)await api('/api/fichiers/'+encodeURIComponent(docAsset.assetId),{method:'DELETE'}).catch(()=>{});
+    docAsset=await upload(docFile);
+    const r=await api('/api/analyser/'+encodeURIComponent(docAsset.assetId),{method:'POST'});
+    remplir(r.champs,!docEdit);
+    const n=Object.keys(r.champs).filter(k=>!['title','sens'].includes(k)).length;
+    msg.textContent=r.methode==='aucune'||!r.caracteres?'Aucun texte lisible : remplis les champs à la main.':`Lu par ${LU[r.methode]||r.methode} : ${n} champ${n>1?'s':''} trouvé${n>1?'s':''}. Vérifie avant d'enregistrer.`;
+  }catch(x){msg.textContent='Lecture impossible : '+x.message}
+  btn.disabled=false;
+};
+dd.addEventListener('close',()=>{if(docAsset&&!docSaved)api('/api/fichiers/'+encodeURIComponent(docAsset.assetId),{method:'DELETE'}).catch(()=>{});docAsset=null});
 $('#f-doc').addEventListener('submit',async e=>{
   if(e.submitter?.value!=='ok')return;e.preventDefault();
   const btn=$('#d-save');btn.disabled=true;btn.textContent='Enregistrement…';
   try{
     const data={...(docEdit||{}),title:$('#d-title').value.trim(),cat:$('#d-cat').value,sens:$('#d-sens').value,montant:numOrNull($('#d-amt').value),date:$('#d-date').value,emetteur:$('#d-from').value.trim(),bienId:$('#d-bien').value,notes:$('#d-notes').value.trim()};
     delete data.id;
-    if(docFile)Object.assign(data,await upload(docFile));
-    await save('docs',docEdit?.id,data);dd.close();
+    if(docFile&&!docAsset)docAsset=await upload(docFile);
+    if(docAsset)Object.assign(data,docAsset);
+    data.aClasser=false;
+    await save('docs',docEdit?.id,data);docSaved=true;dd.close();
   }catch(x){status('Enregistrement impossible : '+x.message)}
-  btn.disabled=false;btn.textContent='Enregistrer';
+  btn.disabled=false;btn.textContent=docEdit?.aClasser?'Valider':'Enregistrer';
 });
 
 /* ---------- contrat ---------- */
@@ -259,6 +294,28 @@ document.addEventListener('click',e=>{
 $('#add').onclick=()=>$('#dlg-add').showModal();
 $('#dlg-add').addEventListener('close',e=>{const v=e.target.returnValue;if(v==='doc')openDoc();else if(v==='ct')openCt();else if(v==='bien')openBien()});
 $('#add-ct').onclick=()=>openCt();$('#add-bien').onclick=()=>openBien();
+
+/* ---------- import en lot ---------- */
+async function importer(files){
+  const prog=$('#imp-prog');
+  for(const f of files){
+    const line=document.createElement('div');const nom=document.createElement('span');nom.textContent=f.name;const st=document.createElement('span');st.textContent='lecture…';
+    line.append(nom,st);prog.prepend(line);
+    try{
+      const fd=new FormData();fd.append('fichier',f);
+      const r=await api('/api/importer',{method:'POST',form:fd});const d=r.doc;
+      st.textContent=[d.emetteur,d.montant!=null?E(d.montant):'',d.date?fd_(d.date):'',r.methode==='ocr'?'scan lu':r.methode==='aucune'?'aucun texte':''].filter(Boolean).join(' · ')||'à compléter';
+      S.docs.push(d);renderImport();
+    }catch(x){st.textContent=x.message;st.className='ko'}
+  }
+  await charger();
+}
+const fd_=fd;
+$('#imp-files').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)importer(fs)};
+const dz=$('#dropz');
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>{const fs=[...e.dataTransfer.files];if(fs.length)importer(fs)});
 
 /* ---------- connexion ---------- */
 let ETAT={};

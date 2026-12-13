@@ -46,6 +46,9 @@ class Store:
                 create table if not exists fichiers(id text primary key, nom text, type text, taille integer, cree real);
                 """
             )
+            colonnes = [r[1] for r in self._db.execute("pragma table_info(fichiers)")]
+            if "texte" not in colonnes:   # ajout v1.1 : texte lu dans le document, pour la recherche
+                self._db.execute("alter table fichiers add column texte text")
 
     # ------------------------------------------------------------ éléments
     def lister(self, coll: str) -> list[dict]:
@@ -77,7 +80,7 @@ class Store:
         i = nouvel_id()
         (self.fichiers / i).write_bytes(contenu)
         with self._verrou, self._db:
-            self._db.execute("insert into fichiers values(?,?,?,?,?)", (i, nom[:200], type_, len(contenu), time.time()))
+            self._db.execute("insert into fichiers(id, nom, type, taille, cree) values(?,?,?,?,?)", (i, nom[:200], type_, len(contenu), time.time()))
         return {"assetId": i, "fileName": nom[:200], "fileType": type_}
 
     def fichier(self, i: str) -> tuple[Path, dict] | None:
@@ -96,6 +99,25 @@ class Store:
         (self.fichiers / i).unlink(missing_ok=True)
         with self._verrou, self._db:
             self._db.execute("delete from fichiers where id=?", (i,))
+
+    def texte(self, i: str) -> str | None:
+        with self._verrou:
+            r = self._db.execute("select texte from fichiers where id=?", (i,)).fetchone()
+        return r[0] if r else None
+
+    def enregistrer_texte(self, i: str, texte: str) -> None:
+        with self._verrou, self._db:
+            self._db.execute("update fichiers set texte=? where id=?", (texte, i))
+
+    def rechercher_texte(self, mots: list[str]) -> set[str]:
+        """Identifiants des fichiers dont le texte contient tous les mots (déjà simplifiés)."""
+        if not mots:
+            return set()
+        from lecture import simplifier
+
+        with self._verrou:
+            rows = self._db.execute("select id, texte from fichiers where texte is not null and texte != ''").fetchall()
+        return {i for i, t in rows if all(m in simplifier(t) for m in mots)}
 
     def fichier_utilise(self, i: str) -> bool:
         return any(x.get("assetId") == i for c in ("docs", "contrats") for x in self.lister(c))

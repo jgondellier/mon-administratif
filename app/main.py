@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 import auth
+import lecture
 import maj
 from export import dossier_comptable
 from referentiel import referentiel
@@ -183,6 +184,54 @@ def creer_app(dossier: str | None = None) -> FastAPI:
             return store.ajouter_fichier(fichier.filename or "document", fichier.content_type or "", contenu)
         except ValueError as e:
             raise HTTPException(400, str(e))
+
+    def lire_et_analyser(asset_id: str) -> dict:
+        """Texte du fichier (mis en cache dans la base) et champs devinés."""
+        f = store.fichier(asset_id)
+        if not f:
+            raise HTTPException(404, "Fichier introuvable.")
+        chemin, meta = f
+        texte = store.texte(asset_id)
+        methode = "cache"
+        if texte is None:
+            texte, methode = lecture.extraire(chemin, meta["type"])
+            store.enregistrer_texte(asset_id, texte)
+        champs = lecture.analyser(texte, store.lister("biens"))
+        return {"champs": champs, "methode": methode, "caracteres": len(texte.strip())}
+
+    @app.post("/api/analyser/{asset_id}", dependencies=[Depends(connecte)])
+    def analyser(asset_id: str):
+        return lire_et_analyser(asset_id)
+
+    @app.post("/api/importer", dependencies=[Depends(connecte)])
+    async def importer(fichier: UploadFile = File(...)):
+        """Import en lot : enregistre le fichier, le lit et crée un document « à classer »."""
+        contenu = await fichier.read()
+        try:
+            meta = store.ajouter_fichier(fichier.filename or "document", fichier.content_type or "", contenu)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        from starlette.concurrency import run_in_threadpool
+
+        lu = await run_in_threadpool(lire_et_analyser, meta["assetId"])
+        doc = {"title": Path(meta["fileName"]).stem[:80], "cat": "doc_autre", "sens": "none", "montant": None,
+               "date": "", "emetteur": "", "bienId": "", "notes": "", **lu["champs"], **meta,
+               "aClasser": True, "created": time.time() * 1000}
+        return {"doc": store.ecrire("docs", nouvel_id(), doc), "methode": lu["methode"], "caracteres": lu["caracteres"]}
+
+    @app.get("/api/recherche", dependencies=[Depends(connecte)])
+    def recherche(q: str = ""):
+        mots = lecture.simplifier(q).split()
+        ids = store.rechercher_texte(mots)
+        return {c: [x["id"] for x in store.lister(c) if x.get("assetId") in ids] for c in ("docs", "contrats")}
+
+    @app.delete("/api/fichiers/{i}", dependencies=[Depends(connecte)])
+    def supprimer_fichier(i: str):
+        """Fichier choisi puis abandonné dans un formulaire : effacé s'il n'est rattaché à rien."""
+        if store.fichier_utilise(i):
+            raise HTTPException(409, "Fichier utilisé par un document.")
+        store.supprimer_fichier(i)
+        return {"ok": True}
 
     @app.get("/fichiers/{i}", dependencies=[Depends(connecte)], include_in_schema=False)
     def lire_fichier(i: str):

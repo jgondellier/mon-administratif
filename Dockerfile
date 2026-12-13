@@ -10,6 +10,11 @@ ENV APP_VERSION=${VERSION} \
     ADMIN_DATA_DIR=/srv/data \
     PYTHONUNBUFFERED=1
 
+# Lecture des documents : pdftotext/pdftoppm (poppler) et OCR Tesseract en français
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-fra \
+ && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

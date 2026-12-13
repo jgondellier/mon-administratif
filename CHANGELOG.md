@@ -1,5 +1,18 @@
 # Nouveautés
 
+## 1.1.0
+
+- **Lecture automatique des documents, sans IA** : le texte des PDF est extrait sur le NAS, et
+  les PDF scannés ou photos passent par la reconnaissance de caractères (Tesseract, français).
+  Émetteur, catégorie, montant, date, période, n° de contrat / client et bien concerné sont
+  pré-remplis ; règles dédiées pour TotalEnergies, EDF, Suez, Veolia, fiches de paie, taxe
+  foncière, appels de charges, quittances, assurances, prêts.
+- **Onglet Importer** : dépose des dizaines de documents d'un coup (par exemple tes scans
+  Google Drive). Ils arrivent dans **À classer**, à vérifier et valider ; ils ne comptent dans
+  les totaux et les pièces locatives qu'une fois validés.
+- **Recherche dans le contenu** des documents (n° de contrat, adresse…).
+- Un fichier choisi puis abandonné dans le formulaire n'encombre plus le NAS.
+
 ## 1.0.0
 
 - Première version installable sur un Synology (Docker).
