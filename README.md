@@ -10,6 +10,7 @@ pour un NAS Synology. Tes données ne quittent jamais le NAS.
 - [Installer sur un Synology](#installer-sur-un-synology)
 - [Exposer sur Internet](#exposer-sur-internet)
 - [Mettre à jour](#mettre-à-jour)
+- [Migrer depuis la 1.1](#migrer-depuis-la-11)
 - [Utiliser l'appli](#utiliser-lappli)
 - [Lecture automatique des documents](#lecture-automatique-des-documents)
 - [Sauvegarder](#sauvegarder)
@@ -22,9 +23,13 @@ Prérequis : DSM 7.2 ou plus, paquet **Container Manager**.
 
 1. **File Station** → dossier partagé `docker` → crée le dossier `mon-administratif`, et dedans
    un dossier `data`.
-2. Dépose dans `docker/mon-administratif` les fichiers `docker-compose.yml` et
-   `admin.env.example` de ce dépôt. Renomme `admin.env.example` en **`admin.env`** et change
-   `WATCHTOWER_HTTP_API_TOKEN` en une longue chaîne aléatoire.
+2. Dépose dans `docker/mon-administratif` les fichiers `docker-compose.yml`,
+   `admin.env.example` et `watchtower.env.example` de ce dépôt, puis renomme-les en
+   **`admin.env`** et **`watchtower.env`**. Mets dans les deux la **même** longue chaîne
+   aléatoire pour `WATCHTOWER_HTTP_API_TOKEN`. Chaque conteneur ne reçoit que ses propres
+   secrets : Watchtower, qui pilote Docker, ne voit pas ceux de l'appli, et inversement.
+   Pour le premier essai en réseau local, remplace dans `docker-compose.yml`
+   `"127.0.0.1:8502:8000"` par `"8502:8000"` (tu le remettras à l'étape HTTPS).
 3. **Container Manager** → **Projet** → **Créer** :
    - Nom : `mon-administratif`
    - Chemin : `/docker/mon-administratif`
@@ -83,7 +88,8 @@ caractères ou plus, scanne le QR code avec ton appli d'authentification (Google
 Authenticator, Microsoft Authenticator, Bitwarden…) et copie les quatre lignes affichées dans
 `admin.env`. En ligne de commande : `docker exec -it mon-administratif python auth.py`.
 Protections : hachage Argon2, blocage d'une adresse 15 min après 5 échecs, blocage général après
-20 échecs en une heure, déconnexion après 1 h d'inactivité. Une fois le HTTPS en place, ajoute
+20 échecs en une heure depuis Internet (le réseau local n'est jamais concerné : un attaquant ne
+peut pas t'empêcher de te connecter depuis chez toi), déconnexion après 1 h d'inactivité. Une fois le HTTPS en place, ajoute
 `AUTH_COOKIE_SECURE=1`.
 
 Puis Container Manager → Projet → **Arrêter** → **Démarrer**, et vérifie en réseau local que
@@ -102,7 +108,9 @@ l'écran de connexion apparaît.
    (Pas besoin de l'en-tête WebSocket, contrairement à pea-tracker.)
 3. **Certificat** : **Sécurité → Certificat → Paramètres** → associe le certificat
    `TONNOM.synology.me` à `admin.TONNOM.synology.me`.
-4. Conseillé : dans `docker-compose.yml`, remplace `"8502:8000"` par `"127.0.0.1:8502:8000"`.
+4. Dans `docker-compose.yml`, remets `"127.0.0.1:8502:8000"` (valeur par défaut) : l'appli n'est
+   alors joignable qu'à travers le proxy HTTPS, plus directement par le port 8502. Ajoute aussi
+   `AUTH_COOKIE_SECURE=1` dans `admin.env`.
 
 ### 3 et 4. Pare-feu et box
 
@@ -118,14 +126,30 @@ connexion, et `http://TON-IP-PUBLIQUE:8502` ne répond pas.
 
 L'appli vérifie GitHub toutes les 6 heures et affiche un bandeau quand une version sort.
 
-- **Automatique** : `admin-watchtower` vérifie chaque nuit à 4 h 30 et installe la nouvelle image.
-- **Tout de suite** : bouton **Mettre à jour** du bandeau (ou onglet **Réglages**). L'appli
-  redémarre ; recharge la page au bout d'une minute.
+- **Sur demande** (par défaut) : bouton **Mettre à jour** du bandeau (ou onglet **Réglages**).
+  Watchtower télécharge l'image et redémarre l'appli ; recharge la page au bout d'une minute.
+  Rien ne s'installe sans ton clic : tu lis d'abord les nouveautés.
+- **Automatique chaque nuit**, si tu préfères : ajoute à la commande de `admin-watchtower` dans
+  `docker-compose.yml` : `--http-api-periodic-polls --schedule "0 30 4 * * *"`.
 - **À la main** : Container Manager → **Projet** → `mon-administratif` → **Arrêter** → onglet
   **Image** → `ghcr.io/jgondellier/mon-administratif` → **Mettre à jour** → relance le projet.
 
 Ce Watchtower ne touche qu'aux conteneurs de ce projet (étiquette `scope=mon-administratif`) ;
 celui de pea-tracker continue de gérer pea-tracker.
+
+## Migrer depuis la 1.1
+
+La 1.2 sépare les secrets et change `docker-compose.yml` ; Watchtower ne met à jour que
+l'image, donc ces étapes sont à faire une fois, à la main :
+
+1. Container Manager → **Projet** → `mon-administratif` → **Arrêter**.
+2. Dans `docker/mon-administratif`, crée `watchtower.env` avec une seule ligne : la ligne
+   `WATCHTOWER_HTTP_API_TOKEN=…` de ton `admin.env` (garde-la aussi dans `admin.env`).
+3. Remplace `docker-compose.yml` par celui du dépôt. Si l'appli n'est pas encore derrière le
+   proxy HTTPS, remets `"8502:8000"` à la place de `"127.0.0.1:8502:8000"`.
+4. Projet → **Action → Construire** (ou Nettoyer puis Démarrer) pour appliquer le nouveau fichier.
+
+Les données (`data/`) ne bougent pas.
 
 ## Utiliser l'appli
 
@@ -177,7 +201,8 @@ Tout est dans `/docker/mon-administratif/data` : `admin.db` (les fiches) et `fic
 ## Développer
 
 ```bash
-pip install -r requirements.txt pytest
+pip install --require-hashes -r requirements.lock && pip install pytest reportlab pillow
+# + paquets système poppler-utils, tesseract-ocr et tesseract-ocr-fra pour la lecture des documents
 python -m pytest                                   # tests
 cd app && ADMIN_DATA_DIR=../data uvicorn main:app --reload
 # ou avec Docker, à partir du code local :
@@ -198,8 +223,15 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ## Publier une nouvelle version
 
 1. Modifie le code, ajoute une section `## X.Y.Z` en haut de `CHANGELOG.md`.
-2. Mets le même numéro dans `VERSION` et pousse sur `main`.
+2. Si tu as changé `requirements.txt`, régénère le fichier verrouillé :
+   `uv pip compile requirements.txt --universal --python-version 3.12 --generate-hashes -o requirements.lock`.
+3. Mets le même numéro dans `VERSION` et pousse sur `main`.
 
 Le workflow *Publier une version* lance les tests, construit l'image (amd64 et arm64), la publie
 sur `ghcr.io/jgondellier/mon-administratif` (`X.Y.Z` et `latest`) et crée la release GitHub. Les
-applis installées la détectent dans les 6 heures et Watchtower l'installe la nuit suivante.
+applis installées la détectent dans les 6 heures et affichent le bouton « Mettre à jour ».
+
+**Chaîne de construction figée** : les actions GitHub sont référencées par leur empreinte (et non
+par une étiquette modifiable), les bibliothèques Python ont des versions exactes et des
+empreintes vérifiées à l'installation (`requirements.lock`). Dependabot propose chaque mois,
+sans rien installer, les mises à jour des actions et de l'image Python de base.

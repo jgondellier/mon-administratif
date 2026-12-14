@@ -1,5 +1,21 @@
 # Nouveautés
 
+## 1.2.0 — sécurité
+
+⚠️ Change la configuration : suis « Migrer depuis la 1.1 » dans le README.
+
+Mêmes protections que pea-tracker 2.5.1 :
+
+- **Un fichier de secrets par conteneur** (`admin.env`, `watchtower.env`) : Watchtower, qui
+  pilote Docker, ne voit plus les secrets de connexion de l'appli.
+- **Mise à jour sur demande** : Watchtower n'installe plus rien seul la nuit, seulement au clic
+  sur « Mettre à jour ».
+- **Chaîne de construction figée** : actions GitHub par empreinte, bibliothèques Python
+  verrouillées avec empreintes vérifiées à l'installation, Dependabot pour les mises à jour.
+- Appli liée à `127.0.0.1` (accès par le proxy HTTPS), `no-new-privileges` sur les conteneurs.
+- Le réseau local n'est plus compté dans le blocage général après 20 échecs : un attaquant ne
+  peut plus t'empêcher de te connecter depuis chez toi.
+
 ## 1.1.0
 
 - **Lecture automatique des documents, sans IA** : le texte des PDF est extrait sur le NAS, et
