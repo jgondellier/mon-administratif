@@ -142,3 +142,15 @@ def test_import_en_lot_et_recherche(tmp_path, monkeypatch):
     assert cl.post(f"/api/analyser/{d['assetId']}", headers=H).json()["methode"] == "cache"
     # un fichier rattaché ne peut pas être supprimé seul
     assert cl.delete(f"/api/fichiers/{d['assetId']}", headers=H).status_code == 409
+
+
+def test_reseau_local_hors_blocage_general():
+    lim = auth.Limiteur()
+    for i in range(auth.MAX_ECHECS_GLOBAL):
+        lim.echec(f"81.250.1.{i}", 1000.0)          # attaque depuis Internet
+    assert lim.bloque("5.6.7.8", 1001.0) > 0   # autre adresse extérieure : bloquée
+    assert lim.bloque("192.168.1.20", 1001.0) == 0  # depuis la maison : toujours possible
+    for _ in range(auth.MAX_ECHECS_IP):
+        lim.echec("192.168.1.20", 1002.0)
+    assert lim.bloque("192.168.1.20", 1003.0) > 0   # mais 5 erreurs locales bloquent quand même
+    assert auth.est_local("local") and auth.est_local("127.0.0.1") and not auth.est_local("8.8.8.8")

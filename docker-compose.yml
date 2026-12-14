@@ -1,34 +1,42 @@
 # Installation sur le Synology : voir README.md.
 # L'image est construite par GitHub à chaque nouvelle version.
+#
+# Chaque conteneur ne reçoit que ses propres secrets :
+#   admin.env       → l'appli (exposée sur Internet) : connexion, jeton Watchtower
+#   watchtower.env  → Watchtower : jeton de son API
 services:
   mon-administratif:
     image: ghcr.io/jgondellier/mon-administratif:latest
     container_name: mon-administratif
     ports:
-      # Accès direct en réseau local. Une fois le proxy inversé HTTPS en place,
-      # remplace par "127.0.0.1:8502:8000" : l'appli ne sera plus joignable qu'en HTTPS.
-      - "8502:8000"
+      # Si l'appli est exposée via le proxy inversé du Synology, garde 127.0.0.1 : elle n'est alors
+      # joignable qu'en HTTPS. Pour un accès direct en réseau local, mets "8502:8000".
+      - "127.0.0.1:8502:8000"
     env_file: admin.env
     environment:
       - WATCHTOWER_URL=http://admin-watchtower:8080/v1/update
     volumes:
       - ./data:/srv/data      # base et fichiers : restent sur le NAS
+    security_opt: [no-new-privileges:true]
     labels:
       - com.centurylinklabs.watchtower.enable=true
       - com.centurylinklabs.watchtower.scope=mon-administratif
     restart: unless-stopped
 
-  # Mise à jour automatique : vérifie chaque nuit à 4 h 30 et active le bouton
-  # « Mettre à jour » dans l'appli. Ne touche qu'au conteneur ci-dessus (même « scope »).
+  # Mise à jour SUR DEMANDE : rien n'est installé tout seul ; le bouton « Mettre à jour » de l'appli
+  # appelle Watchtower. Pour une mise à jour automatique chaque nuit, ajoute à la commande :
+  #   --http-api-periodic-polls --schedule "0 30 4 * * *"
+  # Ce Watchtower ne touche qu'aux conteneurs de ce projet (même « scope »).
   admin-watchtower:
     image: nickfedor/watchtower:latest
     container_name: admin-watchtower
-    command: --label-enable --scope mon-administratif --cleanup --http-api-update --http-api-periodic-polls --schedule "0 30 4 * * *"
-    env_file: admin.env     # WATCHTOWER_HTTP_API_TOKEN
+    command: --label-enable --scope mon-administratif --cleanup --http-api-update
+    env_file: watchtower.env
     environment:
       - TZ=Europe/Paris
     labels:
       - com.centurylinklabs.watchtower.scope=mon-administratif
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
