@@ -32,7 +32,10 @@ function setRef(r){
   $('#f-cat').innerHTML='<option value="">Toutes catégories</option>'+catOpts;
 }
 
-const S={docs:[],contrats:[],biens:[],year:now.getFullYear()};
+const S={docs:[],contrats:[],biens:[],fichiers:{},year:now.getFullYear()};
+const fich=o=>o?.assetId?S.fichiers[o.assetId]:null;
+const absent=o=>!!fich(o)?.absent;
+const dossierDe=c=>c&&c.includes('/')?c.slice(0,c.lastIndexOf('/')):'';
 
 /* ---------- calculs ---------- */
 const amt=d=>+d.montant||0;
@@ -53,7 +56,7 @@ const daysTo=s=>Math.round((new Date(s+'T12:00')-new Date(TODAY+'T12:00'))/864e5
 function docRow(d){
   const s=d.sens||'none';
   const sub=[CAT[d.cat]?.lab,d.emetteur,d.bienId&&bienName(d.bienId)].filter(Boolean).map(esc).join(' · ');
-  return `<button class="row" data-doc="${esc(d.id)}"><span class="dot ${esc(s)}"></span><span><span class="t">${esc(d.title)}</span><br><span class="s">${d.aClasser?'<b style="color:var(--red)">À classer</b> · ':''}${fd(d.date)}${sub?' · '+sub:''}${d.assetId?' · 📎':''}</span></span><span class="amt ${esc(s)}">${s==='none'?'':(s==='in'?'+':'−')+E(amt(d))}</span></button>`;
+  return `<button class="row" data-doc="${esc(d.id)}"><span class="dot ${esc(s)}"></span><span><span class="t">${esc(d.title)}</span><br><span class="s">${d.aClasser?'<b style="color:var(--red)">À classer</b> · ':''}${fd(d.date)}${sub?' · '+sub:''}${absent(d)?' · <b style="color:var(--red)">fichier introuvable</b>':d.assetId?' · 📎':''}</span></span><span class="amt ${esc(s)}">${s==='none'?'':(s==='in'?'+':'−')+E(amt(d))}</span></button>`;
 }
 function ctRow(c){
   const n=nextEch(c);
@@ -79,14 +82,16 @@ function renderHome(){
   const pinel=S.biens.filter(b=>b.regime==='pinel'&&b.finPinel&&daysTo(b.finPinel)<=365&&daysTo(b.finPinel)>=0);
   let h='';
   const nac=S.docs.filter(d=>d.aClasser).length;
-  if(nac)h+=`<a class="row" href="#importer" style="text-decoration:none;color:inherit"><span class="dot miss"></span><span><span class="t">${nac} document${nac>1?'s':''} à classer</span><br><span class="s">Importés, à vérifier avant de compter dans les totaux</span></span><span></span></a>`;
+  if(nac)h+=`<a class="row" href="#dossier" style="text-decoration:none;color:inherit"><span class="dot miss"></span><span><span class="t">${nac} document${nac>1?'s':''} à classer</span><br><span class="s">Trouvés dans ton dossier, à vérifier avant de compter dans les totaux</span></span><span></span></a>`;
+  const nin=S.docs.filter(absent).length;
+  if(nin)h+=`<a class="row" href="#dossier" style="text-decoration:none;color:inherit"><span class="dot miss"></span><span><span class="t">${nin} fichier${nin>1?'s':''} introuvable${nin>1?'s':''}</span><br><span class="s">Supprimé${nin>1?'s':''} ou sorti${nin>1?'s':''} du dossier : la fiche est conservée</span></span><span></span></a>`;
   for(const x of ech)h+=`<button class="row" data-ct="${esc(x.c.id)}"><span class="dot miss"></span><span><span class="t">${esc(x.c.fournisseur)} : échéance le ${fd(x.n)}</span><br><span class="s">${esc(CTL[x.c.type]?.l||'')} · dans ${daysTo(x.n)} jours — pense à comparer ou résilier</span></span><span></span></button>`;
   for(const b of pinel)h+=`<a class="row" href="#biens" style="text-decoration:none;color:inherit"><span class="dot miss"></span><span><span class="t">${esc(b.name)} : fin d'engagement Pinel le ${fd(b.finPinel)}</span><br><span class="s">Prolongation ou sortie du dispositif à décider</span></span><span></span></a>`;
   for(const{b,c}of todo.slice(0,12))h+=`<a class="row" href="#biens" style="text-decoration:none;color:inherit"><span class="dot miss"></span><span><span class="t">${esc(b.name)} : ${esc(CAT[c.cat]?.lab||c.cat)}</span><br><span class="s">${c.got} / ${c.n} pièce${c.n>1?'s':''} pour ${S.year} (${esc(REG[b.regime]||'')})</span></span><span class="amt" style="color:var(--red)">−${c.n-c.got}</span></a>`;
   if(todo.length>12)h+=`<a class="row" href="#biens" style="text-decoration:none;color:inherit"><span></span><span class="t">… et ${todo.length-12} autres lignes dans Locatif</span><span></span></a>`;
   $('#todo').innerHTML=h||`<div class="empty">${S.biens.length?'Rien à signaler pour '+S.year+' : toutes les pièces attendues sont là.':'Ajoute tes biens locatifs pour suivre les pièces à réunir chaque année (LMNP, Pinel…).'}</div>`;
   const rec=[...actifs()].sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,6);
-  $('#recent').innerHTML=rec.map(docRow).join('')||`<div class="empty">Aucun document. Touche « + Ajouter » et dépose une facture ou une fiche de paie.</div>`;
+  $('#recent').innerHTML=rec.map(docRow).join('')||`<div class="empty">Aucun document validé. Les fichiers de ton dossier Google Drive arrivent dans l'onglet Dossier, à classer.</div>`;
   renderSearch();
 }
 function renderSearch(){
@@ -94,7 +99,7 @@ function renderSearch(){
   if(!q.length){$('#q-res').innerHTML='';return}
   const hit=h=>q.every(t=>h.includes(t));
   const cs=S.contrats.filter(c=>HITS.contrats.has(c.id)||hit(norm([c.fournisseur,c.objet,c.numero,c.notes,c.contact,CTL[c.type]?.l,CTL[c.type]?.w,bienName(c.bienId)].join(' '))));
-  const ds=S.docs.filter(d=>HITS.docs.has(d.id)||hit(norm([d.title,d.emetteur,d.notes,CAT[d.cat]?.lab,CAT[d.cat]?.g,bienName(d.bienId),d.date,fd(d.date),d.fileName].join(' ')))).sort((a,b)=>a.date<b.date?1:-1).slice(0,30);
+  const ds=S.docs.filter(d=>HITS.docs.has(d.id)||hit(norm([d.title,d.emetteur,d.notes,CAT[d.cat]?.lab,CAT[d.cat]?.g,bienName(d.bienId),d.date,fd(d.date),d.fileName,fich(d)?.chemin].join(' ')))).sort((a,b)=>a.date<b.date?1:-1).slice(0,30);
   $('#q-res').innerHTML=cs.map(ctRow).join('')+ds.map(docRow).join('')||`<div class="empty">Aucun résultat.</div>`;
 }
 function renderDocs(){
@@ -143,21 +148,32 @@ function renderReports(){
   if(!S.biens.length){$('#r-biens').innerHTML='<div class="empty">Aucun bien.</div>';return}
   $('#r-biens').innerHTML=`<table class="stack"><thead><tr><th>Bien</th><th>Loyers</th><th>Charges</th><th>Résultat</th><th>Pièces</th></tr></thead><tbody>${S.biens.map(b=>{const x=ds.filter(d=>d.bienId===b.id);const r=x.filter(d=>d.sens==='in').reduce((a,d)=>a+amt(d),0),c=x.filter(d=>d.sens==='out').reduce((a,d)=>a+amt(d),0);const cl=checklist(b,S.year);return `<tr><td>${esc(b.name)} <span class="mute">${esc(REG[b.regime]||'')}</span></td><td>${E(r)}</td><td>${E(c)}</td><td><b>${E(r-c)}</b></td><td>${cl.filter(z=>z.ok).length} / ${cl.length} postes</td></tr>`}).join('')}</tbody></table>`;
 }
-function renderImport(){
-  const ac=S.docs.filter(d=>d.aClasser).sort((a,b)=>(b.created||0)-(a.created||0));
+function renderDossier(){
+  const ac=S.docs.filter(d=>d.aClasser);
   $('#ac-n').textContent=ac.length?ac.length+' document'+(ac.length>1?'s':''):'';
-  $('#a-classer').innerHTML=ac.map(docRow).join('')||'<div class="empty">Rien à classer.</div>';
+  const grp=new Map();
+  for(const d of ac){const k=dossierDe(fich(d)?.chemin)||'(sans dossier)';if(!grp.has(k))grp.set(k,[]);grp.get(k).push(d)}
+  const keys=[...grp.keys()].sort((a,b)=>a.localeCompare(b,'fr'));
+  const ouverts=new Set([...document.querySelectorAll('#a-classer details[open]')].map(x=>x.dataset.k));
+  $('#a-classer').innerHTML=keys.map(k=>{const ds=grp.get(k).sort((a,b)=>a.date<b.date?1:-1);
+    return `<details class="grp" data-k="${esc(k)}"${ouverts.has(k)||keys.length===1?' open':''}><summary><span>${esc(k)}</span><span class="mute">${ds.length}</span></summary><div class="acts"><button data-valgrp="${esc(k)}">${ds.length>1?`Valider les ${ds.length} tels quels`:'Valider tel quel'}</button></div><div class="list">${ds.slice(0,50).map(docRow).join('')}${ds.length>50?`<p class="mute">+ ${ds.length-50} autres</p>`:''}</div></details>`}).join('')||'<div class="empty">Rien à classer.</div>';
+  for(const btn of document.querySelectorAll('[data-valgrp]')){const k=btn.dataset.valgrp;
+    arm(btn,btn.textContent,`Confirmer : valider ${grp.get(k).length} document${grp.get(k).length>1?'s':''}`,async()=>{await api('/api/valider',{method:'POST',body:{ids:grp.get(k).map(d=>d.id)}});await charger()})}
+  const intr=S.docs.filter(absent).sort((a,b)=>a.date<b.date?1:-1);
+  $('#intr-bloc').hidden=!intr.length;$('#intr-n').textContent=intr.length||'';
+  $('#introuvables').innerHTML=intr.map(docRow).join('');
 }
-function render(){renderYears();renderHome();renderDocs();renderCts();renderBiens();renderReports();renderImport()}
+function render(){renderYears();renderHome();renderDocs();renderCts();renderBiens();renderReports();renderDossier()}
 
 /* étiquettes des cellules de tableau sur téléphone */
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document.body,{childList:true,subtree:true});
 
 /* ---------- navigation ---------- */
-const VIEWS=['accueil','documents','contrats','biens','importer','rapports','reglages'];
+const VIEWS=['accueil','documents','contrats','biens','dossier','rapports','reglages'];
 function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'accueil';
   document.querySelectorAll('section[data-v]').forEach(s=>s.classList.toggle('on',s.dataset.v===v));
-  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+v));}
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+v));
+  if(v==='dossier'&&CATS.length)suivreScan();}
 addEventListener('hashchange',route);route();
 $('#year').onchange=e=>{S.year=+e.target.value;render()};
 let rechT=0;
@@ -168,35 +184,50 @@ $('#q').oninput=()=>{renderSearch();clearTimeout(rechT);const q=$('#q').value.tr
 
 /* ---------- données ---------- */
 async function charger(){
-  try{const d=await api('/api/donnees');S.docs=d.docs;S.contrats=d.contrats;S.biens=d.biens;status('');render()}
+  try{const d=await api('/api/donnees');S.docs=d.docs;S.contrats=d.contrats;S.biens=d.biens;S.fichiers=d.fichiers||{};status('');render()}
   catch(e){status('Données indisponibles : '+e.message)}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('#login').hidden&&CATS.length)charger()});
-async function upload(file){
-  if(!file)return null;const f=new FormData();f.append('fichier',file);
-  return api('/api/fichiers',{method:'POST',form:f});
-}
 async function save(coll,id,data){
   const r=id?await api(`/api/${coll}/${encodeURIComponent(id)}`,{method:'PUT',body:data}):await api(`/api/${coll}`,{method:'POST',body:data});
   await charger();return r;
 }
 async function del(coll,id){await api(`/api/${coll}/${encodeURIComponent(id)}`,{method:'DELETE'});await charger()}
-const fileLink=o=>o.assetId?`Fichier : <a href="/fichiers/${encodeURIComponent(o.assetId)}" target="_blank" rel="noopener">${esc(o.fileName||'ouvrir')}</a>`:'';
-function armDelete(btn,fn){btn.dataset.arm='';btn.textContent='Supprimer';btn.onclick=async()=>{if(!btn.dataset.arm){btn.dataset.arm='1';btn.textContent='Confirmer la suppression';return}btn.disabled=true;try{await fn()}catch(e){status('Suppression impossible : '+e.message)}btn.disabled=false}}
+function fileLink(o){
+  if(!o?.assetId)return '';const f=fich(o),nom=f?.chemin||o.fileName||'ouvrir';
+  if(f?.absent)return `<b style="color:var(--red)">Fichier introuvable</b> depuis le ${new Date(f.absent*1000).toLocaleDateString('fr-FR')} · dernier emplacement : ${esc(nom)}`;
+  return `Fichier : <a href="/fichiers/${encodeURIComponent(o.assetId)}" target="_blank" rel="noopener">${esc(nom)}</a>`;
+}
+function arm(btn,label,confirme,fn){btn.dataset.arm='';btn.textContent=label;btn.onclick=async e=>{e.preventDefault();if(!btn.dataset.arm){btn.dataset.arm='1';btn.textContent=confirme;return}btn.disabled=true;try{await fn()}catch(x){status('Action impossible : '+x.message)}btn.disabled=false;btn.dataset.arm='';btn.textContent=label}}
+const armDelete=(btn,fn)=>arm(btn,'Supprimer','Confirmer la suppression',fn);
+/* choix d'un fichier de l'arborescence (plus d'envoi depuis le navigateur) */
+function picker(input,res,onPick){
+  let t=0;input.value='';res.innerHTML='';
+  input.oninput=()=>{clearTimeout(t);const q=input.value.trim();if(q.length<2){res.innerHTML='';return}
+    t=setTimeout(async()=>{try{const l=await api('/api/fichiers?q='+encodeURIComponent(q));if(input.value.trim()!==q)return;
+      res.innerHTML=l.map((f,i)=>`<button type="button" data-i="${i}">${esc(f.chemin)}</button>`).join('')||'<span class="mute">Aucun fichier ne correspond.</span>';
+      res.querySelectorAll('button').forEach(b=>b.onclick=()=>{res.innerHTML='';input.value='';onPick(l[+b.dataset.i])})}catch{}},300)};
+}
+function curFile(el,asset,onClear){
+  if(!asset?.assetId){el.innerHTML='';return}
+  el.innerHTML=`<div class="cur"><span>${fileLink(asset)}</span><button type="button">Détacher</button></div>`;
+  el.querySelector('button').onclick=onClear;
+}
 const numOrNull=v=>v===''?null:+v;
 
 /* ---------- document ---------- */
-const dd=$('#dlg-doc');let docFile=null,docEdit=null,docAsset=null,docSaved=false;
+const dd=$('#dlg-doc');let docEdit=null,docAsset=null;
 $('#d-cat').onchange=()=>{$('#d-sens').value=CAT[$('#d-cat').value]?.s||'out'};
 function openDoc(d,pre={}){
-  docEdit=d||null;docFile=null;docAsset=null;docSaved=false;$('#f-doc').reset();$('#d-lu').textContent='';
+  docEdit=d||null;$('#f-doc').reset();$('#d-lu').textContent='';
+  docAsset=d?.assetId?{assetId:d.assetId,fileName:d.fileName,fileType:d.fileType}:null;
   $('#doc-h').textContent=d?.aClasser?'À classer : vérifie puis valide':d?'Modifier le document':'Nouveau document';
   $('#d-save').textContent=d?.aClasser?'Valider':'Enregistrer';
   $('#d-bien').innerHTML=bienOpts();
   const v=d||{date:TODAY,cat:'elec',sens:'out',...pre};
   $('#d-title').value=v.title||'';$('#d-cat').value=v.cat||'elec';$('#d-sens').value=v.sens||'out';$('#d-amt').value=v.montant??'';
   $('#d-date').value=v.date||TODAY;$('#d-from').value=v.emetteur||'';$('#d-bien').value=v.bienId||'';$('#d-notes').value=v.notes||'';
-  $('#d-cur').innerHTML=d?fileLink(d):'';
+  majDocFile();picker($('#d-pick'),$('#d-pick-res'),choisirDoc);
   $('#d-del').hidden=!d;if(d)armDelete($('#d-del'),async()=>{await del('docs',d.id);dd.close()});
   dd.showModal();
 }
@@ -207,44 +238,41 @@ function remplir(ch,tout){
   set('#d-amt',ch.montant);set('#d-date',ch.date);set('#d-from',ch.emetteur);set('#d-notes',ch.notes);
   if(ch.bienId&&(tout||!$('#d-bien').value))$('#d-bien').value=ch.bienId;
 }
-$('#d-file').onchange=async e=>{
-  docFile=e.target.files[0]||null;if(!docFile)return;
-  const msg=$('#d-lu'),btn=$('#d-save');btn.disabled=true;msg.textContent='Envoi et lecture du document…';
+function majDocFile(){curFile($('#d-cur'),docAsset,()=>{docAsset=null;$('#d-lu').textContent='';majDocFile()})}
+async function choisirDoc(f){
+  docAsset={assetId:f.assetId,fileName:f.fileName,fileType:f.fileType};majDocFile();
+  const msg=$('#d-lu'),btn=$('#d-save');btn.disabled=true;msg.textContent='Lecture du document…';
   try{
-    if(docAsset)await api('/api/fichiers/'+encodeURIComponent(docAsset.assetId),{method:'DELETE'}).catch(()=>{});
-    docAsset=await upload(docFile);
-    const r=await api('/api/analyser/'+encodeURIComponent(docAsset.assetId),{method:'POST'});
+    const r=await api('/api/analyser/'+encodeURIComponent(f.assetId),{method:'POST'});
     remplir(r.champs,!docEdit);
-    const n=Object.keys(r.champs).filter(k=>!['title','sens'].includes(k)).length;
-    msg.textContent=r.methode==='aucune'||!r.caracteres?'Aucun texte lisible : remplis les champs à la main.':`Lu par ${LU[r.methode]||r.methode} : ${n} champ${n>1?'s':''} trouvé${n>1?'s':''}. Vérifie avant d'enregistrer.`;
+    const n=Object.keys(r.champs).filter(k=>!['title','sens'].includes(k)&&r.champs[k]!==''&&r.champs[k]!=null).length;
+    msg.textContent=r.methode==='aucune'||!r.caracteres?'Aucun texte lisible : champs devinés d\'après le dossier, complète à la main.':`Lu par ${LU[r.methode]||r.methode} : ${n} champ${n>1?'s':''} trouvé${n>1?'s':''}. Vérifie avant d'enregistrer.`;
   }catch(x){msg.textContent='Lecture impossible : '+x.message}
   btn.disabled=false;
-};
-dd.addEventListener('close',()=>{if(docAsset&&!docSaved)api('/api/fichiers/'+encodeURIComponent(docAsset.assetId),{method:'DELETE'}).catch(()=>{});docAsset=null});
+}
 $('#f-doc').addEventListener('submit',async e=>{
   if(e.submitter?.value!=='ok')return;e.preventDefault();
   const btn=$('#d-save');btn.disabled=true;btn.textContent='Enregistrement…';
   try{
     const data={...(docEdit||{}),title:$('#d-title').value.trim(),cat:$('#d-cat').value,sens:$('#d-sens').value,montant:numOrNull($('#d-amt').value),date:$('#d-date').value,emetteur:$('#d-from').value.trim(),bienId:$('#d-bien').value,notes:$('#d-notes').value.trim()};
-    delete data.id;
-    if(docFile&&!docAsset)docAsset=await upload(docFile);
+    delete data.id;delete data.assetId;delete data.fileName;delete data.fileType;
     if(docAsset)Object.assign(data,docAsset);
     data.aClasser=false;
-    await save('docs',docEdit?.id,data);docSaved=true;dd.close();
+    await save('docs',docEdit?.id,data);dd.close();
   }catch(x){status('Enregistrement impossible : '+x.message)}
   btn.disabled=false;btn.textContent=docEdit?.aClasser?'Valider':'Enregistrer';
 });
 
 /* ---------- contrat ---------- */
-const dc=$('#dlg-ct');let ctFile=null,ctEdit=null;
-$('#c-file').onchange=e=>{ctFile=e.target.files[0]||null};
+const dc=$('#dlg-ct');let ctEdit=null,ctAsset=null;
+function majCtFile(){curFile($('#c-cur'),ctAsset,()=>{ctAsset=null;majCtFile()})}
 function openCt(c){
-  ctEdit=c||null;ctFile=null;$('#f-ct').reset();$('#c-bien').innerHTML=bienOpts();
+  ctEdit=c||null;ctAsset=c?.assetId?{assetId:c.assetId,fileName:c.fileName,fileType:c.fileType}:null;$('#f-ct').reset();$('#c-bien').innerHTML=bienOpts();
   $('#ct-h').textContent=c?'Modifier le contrat':'Nouveau contrat';
   const v=c||{type:'hab',per:12};
   $('#c-type').value=v.type||'hab';$('#c-four').value=v.fournisseur||'';$('#c-objet').value=v.objet||'';$('#c-num').value=v.numero||'';$('#c-amt').value=v.montant??'';
   $('#c-per').value=String(v.per||12);$('#c-ech').value=v.echeance||'';$('#c-bien').value=v.bienId||'';$('#c-contact').value=v.contact||'';$('#c-notes').value=v.notes||'';
-  $('#c-cur').innerHTML=c?fileLink(c):'';
+  majCtFile();picker($('#c-pick'),$('#c-pick-res'),f=>{ctAsset={assetId:f.assetId,fileName:f.fileName,fileType:f.fileType};majCtFile()});
   $('#c-del').hidden=!c;if(c)armDelete($('#c-del'),async()=>{await del('contrats',c.id);dc.close()});
   dc.showModal();
 }
@@ -252,8 +280,8 @@ $('#f-ct').addEventListener('submit',async e=>{
   if(e.submitter?.value!=='ok')return;e.preventDefault();
   try{
     const data={...(ctEdit||{}),type:$('#c-type').value,fournisseur:$('#c-four').value.trim(),objet:$('#c-objet').value.trim(),numero:$('#c-num').value.trim(),montant:numOrNull($('#c-amt').value),per:+$('#c-per').value,echeance:$('#c-ech').value,bienId:$('#c-bien').value,contact:$('#c-contact').value.trim(),notes:$('#c-notes').value.trim()};
-    delete data.id;
-    if(ctFile)Object.assign(data,await upload(ctFile));
+    delete data.id;delete data.assetId;delete data.fileName;delete data.fileType;
+    if(ctAsset)Object.assign(data,ctAsset);
     await save('contrats',ctEdit?.id,data);dc.close();
   }catch(x){status('Enregistrement impossible : '+x.message)}
 });
@@ -269,6 +297,9 @@ function openBien(b){
   bEdit=b||null;$('#form-bien').reset();$('#b-h').textContent=b?'Modifier le bien':'Nouveau bien';
   const v=b||{regime:'lmnp'};
   $('#b-name').value=v.name||'';$('#b-reg').value=v.regime||'lmnp';$('#b-addr').value=v.adresse||'';$('#b-loc').value=v.locataire||'';$('#b-loyer').value=v.loyer??'';$('#b-charges').value=v.charges??'';
+  $('#b-dossier').value=v.dossier||'';
+  const doss=new Set();for(const f of Object.values(S.fichiers)){const p=f.chemin.split('/').slice(0,-1);for(let i=1;i<=Math.min(3,p.length);i++)doss.add(p.slice(0,i).join('/'))}
+  $('#dossiers').innerHTML=[...doss].sort().map(x=>`<option value="${esc(x)}">`).join('');
   $('#b-bail').value=v.debutBail||'';$('#b-pinel').value=v.finPinel||'';$('#b-notes').value=v.notes||'';$('#b-pinel-l').hidden=v.regime!=='pinel';
   setExp(b?b.expected||[]:DEF.lmnp||[]);
   $('#b-del').hidden=!b;if(b)armDelete($('#b-del'),async()=>{await del('biens',b.id);dbien.close()});
@@ -278,7 +309,7 @@ $('#form-bien').addEventListener('submit',async e=>{
   if(e.submitter?.value!=='ok')return;e.preventDefault();
   const exp=[...$('#b-exp').children].map(r=>({cat:r.querySelector('select').value,n:Math.max(1,+r.querySelector('input').value||1)}));
   try{
-    const data={...(bEdit||{}),name:$('#b-name').value.trim(),regime:$('#b-reg').value,adresse:$('#b-addr').value.trim(),locataire:$('#b-loc').value.trim(),loyer:numOrNull($('#b-loyer').value),charges:numOrNull($('#b-charges').value),debutBail:$('#b-bail').value,finPinel:$('#b-pinel').value,notes:$('#b-notes').value.trim(),expected:exp};
+    const data={...(bEdit||{}),name:$('#b-name').value.trim(),regime:$('#b-reg').value,adresse:$('#b-addr').value.trim(),locataire:$('#b-loc').value.trim(),loyer:numOrNull($('#b-loyer').value),charges:numOrNull($('#b-charges').value),debutBail:$('#b-bail').value,finPinel:$('#b-pinel').value,dossier:$('#b-dossier').value.trim().replace(/^\/+|\/+$/g,''),notes:$('#b-notes').value.trim(),expected:exp};
     delete data.id;await save('biens',bEdit?.id,data);dbien.close();
   }catch(x){status('Enregistrement impossible : '+x.message)}
 });
@@ -295,27 +326,26 @@ $('#add').onclick=()=>$('#dlg-add').showModal();
 $('#dlg-add').addEventListener('close',e=>{const v=e.target.returnValue;if(v==='doc')openDoc();else if(v==='ct')openCt();else if(v==='bien')openBien()});
 $('#add-ct').onclick=()=>openCt();$('#add-bien').onclick=()=>openBien();
 
-/* ---------- import en lot ---------- */
-async function importer(files){
-  const prog=$('#imp-prog');
-  for(const f of files){
-    const line=document.createElement('div');const nom=document.createElement('span');nom.textContent=f.name;const st=document.createElement('span');st.textContent='lecture…';
-    line.append(nom,st);prog.prepend(line);
-    try{
-      const fd=new FormData();fd.append('fichier',f);
-      const r=await api('/api/importer',{method:'POST',form:fd});const d=r.doc;
-      st.textContent=[d.emetteur,d.montant!=null?E(d.montant):'',d.date?fd_(d.date):'',r.methode==='ocr'?'scan lu':r.methode==='aucune'?'aucun texte':''].filter(Boolean).join(' · ')||'à compléter';
-      S.docs.push(d);renderImport();
-    }catch(x){st.textContent=x.message;st.className='ko'}
-  }
-  await charger();
+/* ---------- dossier de documents ---------- */
+let scanT=0,scanAvant=false,scanSig='';
+const PHASE={inventaire:'inventaire des fichiers',lecture:'lecture des documents (texte et scans)'};
+async function suivreScan(){
+  clearTimeout(scanT);
+  let e;try{e=await api('/api/scan')}catch{return}
+  const c=e.compte||{};
+  if(!e.configure)$('#sc-txt').innerHTML=`<b style="color:var(--red)">Dossier de documents non trouvé.</b> Ajoute le volume de ton dossier Google Drive dans docker-compose.yml (voir le README).`;
+  else $('#sc-txt').innerHTML=`<b>${e.fichiers}</b> fichier${e.fichiers>1?'s':''} suivi${e.fichiers>1?'s':''}${e.introuvables?` · <b style="color:var(--red)">${e.introuvables} introuvable${e.introuvables>1?'s':''}</b>`:''}${e.fin?' · dernière analyse le '+new Date(e.fin*1000).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):''}`;
+  $('#sc-run').hidden=!e.configure;$('#sc-run').disabled=e.enCours;
+  if(e.enCours)$('#sc-prog').textContent=`Analyse en cours : ${PHASE[e.phase]||e.phase}… ${c.vus??0} fichiers vus, ${c.nouveaux??0} nouveaux${e.phase==='lecture'?`, ${c.lus??0} / ${c.aLire??0} lus`:''}.`;
+  else if(e.erreur)$('#sc-prog').textContent='Erreur : '+e.erreur;
+  else if(e.fin)$('#sc-prog').textContent=`Dernière analyse : ${c.nouveaux||0} nouveau${c.nouveaux>1?'x':''}, ${c.deplaces||0} déplacé${c.deplaces>1?'s':''} ou renommé${c.deplaces>1?'s':''}, ${c.modifies||0} modifié${c.modifies>1?'s':''}, ${c.introuvables||0} disparu${c.introuvables>1?'s':''}, ${c.retrouves||0} retrouvé${c.retrouves>1?'s':''}.`;
+  else $('#sc-prog').textContent='';
+  const sig=[c.nouveaux,c.deplaces,c.introuvables,c.lus].join();
+  if((e.enCours&&sig!==scanSig)||(scanAvant&&!e.enCours))await charger();
+  scanAvant=e.enCours;scanSig=sig;
+  if(e.enCours||location.hash==='#dossier')scanT=setTimeout(suivreScan,e.enCours?3000:30000);
 }
-const fd_=fd;
-$('#imp-files').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)importer(fs)};
-const dz=$('#dropz');
-['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over')}));
-['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over')}));
-dz.addEventListener('drop',e=>{const fs=[...e.dataTransfer.files];if(fs.length)importer(fs)});
+$('#sc-run').onclick=async()=>{try{await api('/api/scan',{method:'POST'});scanAvant=true;setTimeout(suivreScan,500)}catch(x){status(x.message)}};
 
 /* ---------- connexion ---------- */
 let ETAT={};
@@ -362,7 +392,7 @@ async function demarrer(){
   $('#login').hidden=true;
   if(location.search)history.replaceState(null,'',location.pathname+location.hash);
   try{setRef(await api('/api/referentiel'))}catch(e){return}
-  renderReglages();await charger();
+  renderReglages();await charger();suivreScan();
 }
 demarrer();
 }

@@ -10,6 +10,8 @@ pour un NAS Synology. Tes données ne quittent jamais le NAS.
 - [Installer sur un Synology](#installer-sur-un-synology)
 - [Exposer sur Internet](#exposer-sur-internet)
 - [Mettre à jour](#mettre-à-jour)
+- [Brancher ton dossier de documents](#brancher-ton-dossier-de-documents)
+- [Migrer depuis la 1.2](#migrer-depuis-la-12)
 - [Migrer depuis la 1.1](#migrer-depuis-la-11)
 - [Utiliser l'appli](#utiliser-lappli)
 - [Lecture automatique des documents](#lecture-automatique-des-documents)
@@ -23,7 +25,9 @@ Prérequis : DSM 7.2 ou plus, paquet **Container Manager**.
 
 1. **File Station** → dossier partagé `docker` → crée le dossier `mon-administratif`, et dedans
    un dossier `data`.
-2. Dépose dans `docker/mon-administratif` les fichiers `docker-compose.yml`,
+2. Dans `docker-compose.yml`, remplace `/volume1/TON-PARTAGE/GoogleDrive` par le chemin de ton
+   dossier de documents (voir [Brancher ton dossier de documents](#brancher-ton-dossier-de-documents)).
+   Dépose dans `docker/mon-administratif` les fichiers `docker-compose.yml`,
    `admin.env.example` et `watchtower.env.example` de ce dépôt, puis renomme-les en
    **`admin.env`** et **`watchtower.env`**. Mets dans les deux la **même** longue chaîne
    aléatoire pour `WATCHTOWER_HTTP_API_TOKEN`. Chaque conteneur ne reçoit que ses propres
@@ -137,6 +141,68 @@ L'appli vérifie GitHub toutes les 6 heures et affiche un bandeau quand une vers
 Ce Watchtower ne touche qu'aux conteneurs de ce projet (étiquette `scope=mon-administratif`) ;
 celui de pea-tracker continue de gérer pea-tracker.
 
+## Brancher ton dossier de documents
+
+Depuis la 1.3, l'appli ne reçoit plus de fichiers : elle **lit ton arborescence existante**, par
+exemple ton Google Drive synchronisé sur le NAS par **Cloud Sync**. Pour ajouter un document, tu le
+déposes dans le bon dossier de Google Drive (depuis le téléphone, le PC ou le scanner) ; l'appli
+le trouve à l'analyse suivante.
+
+1. **Trouve le chemin du dossier sur le NAS** : Cloud Sync → ta connexion Google Drive →
+   **Paramètres** → *Chemin local*, par exemple `/CloudSync/GoogleDrive` dans File Station, soit
+   `/volume1/CloudSync/GoogleDrive` pour Docker (clic droit → **Propriétés** dans File Station
+   affiche l'emplacement complet). Tu peux viser un sous-dossier, par exemple ton dossier personnel.
+2. Dans `docker-compose.yml`, mets ce chemin à gauche de `:/srv/documents:ro`. Le `:ro` (lecture
+   seule) garantit que l'appli ne peut **rien créer, modifier ni supprimer** dans ton Drive.
+3. Container Manager → **Projet** → **Action → Construire** (ou Arrêter puis Démarrer).
+4. Onglet **Dossier** de l'appli → **Analyser le dossier maintenant**. Ensuite l'analyse repasse
+   toute seule toutes les heures (`ADMIN_SCAN_MINUTES` dans `admin.env` pour changer).
+
+Ce que fait l'analyse :
+
+- **Inventaire** (quelques secondes, même pour des milliers de fichiers) : chaque PDF ou image
+  reçoit une fiche **À classer**, pré-remplie d'après **son chemin** :
+  - le **bien** : le dossier réglé dans la fiche du bien (Locatif → Modifier → *Dossier du bien*,
+    par exemple `Appartements/Pinel`), ou à défaut un dossier qui porte le nom du bien ;
+  - la **catégorie** d'après le nom des dossiers : `Feuille de paie` → salaire, `Syndic` ou `AG`
+    → charges de copropriété, `Assurance Proprietaire` → PNO, `pret` → prêt, `Locataire` → bail,
+    `Impots` → impôt sur le revenu, ou taxe foncière sous le dossier d'un bien… (liste
+    `CHEMIN_CATEGORIES` dans `app/dossier.py`) ;
+  - la **date** d'après le nom du fichier (`2024-03-15`, `15-03-2024`, `2024-03`), sinon l'année
+    d'un dossier (`Impots/2023`), sinon la date de modification ;
+  - le **libellé** : le nom du fichier.
+- **Lecture** (plus long la première fois) : texte des PDF, reconnaissance des caractères pour
+  les scans, puis les fiches encore à classer sont complétées (émetteur, montant, date, n° de
+  contrat…, voir [Lecture automatique](#lecture-automatique-des-documents)). Compte quelques
+  secondes par scan sur un DS718+ : pour un gros Drive, la première lecture peut prendre des heures ;
+  l'appli reste utilisable pendant ce temps.
+
+Dans l'onglet **Dossier**, les fiches à classer sont **regroupées par dossier** : ouvre-en une
+pour la corriger, ou **Valider tel quel** tout un dossier bien rangé d'un coup.
+
+- **Fichier déplacé ou renommé** dans Drive : reconnu à son empreinte, il garde sa fiche (et sa
+  validation).
+- **Fichier supprimé** (ou sorti des dossiers synchronisés) : la fiche est conservée et marquée
+  **fichier introuvable** (accueil et onglet Dossier). S'il revient, il est rattaché de nouveau.
+  Sinon, rattache la fiche à un autre fichier ou supprime-la.
+- **Supprimer une fiche** ne touche jamais au fichier, et la fiche ne revient pas.
+- Ignorés : fichiers et dossiers cachés, `@eaDir` (vignettes Synology), `#recycle`, et tout ce
+  qui n'est ni PDF ni image (les Google Docs, Sheets et fichiers Word ne sont pas lus).
+
+Une fiche sans fichier (loyer payé en espèces…) se crée toujours avec **+ Ajouter**. Pour
+rattacher un fichier à une fiche ou à un contrat, tape quelques mots de son nom ou de son dossier
+dans le champ **Chercher un fichier du dossier**.
+
+## Migrer depuis la 1.2
+
+1. Remplace `docker-compose.yml` par celui du dépôt, en y gardant tes réglages (port) et en mettant
+   le chemin de ton dossier de documents (voir ci-dessus).
+2. Projet → **Action → Construire**.
+
+Tes fiches ne bougent pas. Les fichiers déjà envoyés avec les versions précédentes restent dans
+`data/fichiers` et s'ouvrent toujours. S'ils sont aussi dans ton Drive, les deux coexistent : tu
+peux supprimer les anciennes fiches en double.
+
 ## Migrer depuis la 1.1
 
 La 1.2 sépare les secrets et change `docker-compose.yml` ; Watchtower ne met à jour que
@@ -158,7 +224,8 @@ Les données (`data/`) ne bougent pas.
    d'emprunt, assurance emprunteur, honoraires comptable) : adapte-la à ton cas. Pour un Pinel,
    indique la date de fin d'engagement : l'accueil t'alerte un an avant.
 2. **Contrats** : assurances, énergie, box, prêts, avec n° de contrat et date d'échéance.
-3. **+ Ajouter → Un document** au fil de l'eau, avec le PDF ou une photo.
+3. Dépose tes documents dans ton dossier Google Drive au fil de l'eau ; valide-les dans l'onglet
+   **Dossier**. Dans la fiche de chaque bien, indique son dossier (par exemple `Appartements/Pinel`).
 4. En début d'année, **Locatif → Dossier comptable (.zip)** : toutes les pièces du bien,
    renommées « 01 2026-01-10 Charges de copropriete Syndic.pdf », et un récapitulatif CSV avec
    la liste des pièces reçues / attendues, à envoyer au cabinet.
@@ -182,21 +249,20 @@ Sans IA et sans rien envoyer hors du NAS :
 Le texte lu est conservé : la recherche de l'accueil trouve aussi un mot présent *dans* le
 document (un n° de contrat, un nom de rue…).
 
-**Un seul document** : + Ajouter → Un document → choisis le fichier, les champs se remplissent.
-
-**Beaucoup de documents** (par exemple tes scans sur Google Drive) : onglet **Importer**, dépose
-tous les fichiers d'un coup. Pour Google Drive : sélectionne le dossier sur drive.google.com →
-**Télécharger** (Drive en fait un zip) → décompresse-le sur ton PC → dépose les fichiers dans
-l'onglet Importer. Chaque document arrive dans **À classer** ; ouvre-le, corrige si besoin et
-**Valider**. Tant qu'il n'est pas validé, il ne compte ni dans les totaux ni dans les pièces locatives.
+Les fichiers sont lus là où ils sont rangés : voir [Brancher ton dossier de documents](#brancher-ton-dossier-de-documents).
+Le texte lu complète les indices tirés du chemin : le chemin décide du bien et de la catégorie
+(c'est toi qui as rangé le fichier), sauf si le texte reconnaît un type précis (fiche de paie,
+taxe foncière, appel de charges…) ; le texte décide de l'émetteur, du montant et de la date.
 
 Pour ajouter un fournisseur ou corriger une facture mal lue : listes `FOURNISSEURS`, `TYPES` et
 `MONTANTS` dans `app/lecture.py`, puis une nouvelle version.
 
 ## Sauvegarder
 
-Tout est dans `/docker/mon-administratif/data` : `admin.db` (les fiches) et `fichiers/`
-(les PDF et photos). Ajoute ce dossier à **Hyper Backup**.
+Les fiches sont dans `/docker/mon-administratif/data` (`admin.db`, et `fichiers/` pour les
+documents envoyés avant la 1.3). Les documents eux-mêmes restent dans ton dossier Cloud Sync, qui
+est aussi dans Google Drive. Ajoute les deux à **Hyper Backup** : une synchronisation n'est pas une
+sauvegarde (un fichier supprimé dans Drive l'est aussi sur le NAS).
 
 ## Développer
 
@@ -204,7 +270,7 @@ Tout est dans `/docker/mon-administratif/data` : `admin.db` (les fiches) et `fic
 pip install --require-hashes -r requirements.lock && pip install pytest reportlab pillow
 # + paquets système poppler-utils, tesseract-ocr et tesseract-ocr-fra pour la lecture des documents
 python -m pytest                                   # tests
-cd app && ADMIN_DATA_DIR=../data uvicorn main:app --reload
+cd app && ADMIN_DATA_DIR=../data ADMIN_SOURCE_DIR=/chemin/vers/des/documents uvicorn main:app --reload
 # ou avec Docker, à partir du code local :
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
@@ -212,7 +278,8 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 | Fichier | Rôle |
 |---|---|
 | `app/main.py` | serveur FastAPI : API, fichiers, connexion, mise à jour |
-| `app/store.py` | base SQLite et dossier des fichiers |
+| `app/store.py` | base SQLite, fichiers de l'arborescence |
+| `app/dossier.py` | analyse du dossier de documents, indices tirés des chemins |
 | `app/referentiel.py` | catégories, types de contrats, pièces attendues par régime |
 | `app/export.py` | dossier comptable zip |
 | `app/lecture.py` | lecture des PDF et photos (texte, OCR) et règles par fournisseur |

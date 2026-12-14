@@ -1,5 +1,22 @@
 # Nouveautés
 
+## 1.3.0 — ton arborescence de documents
+
+⚠️ Change `docker-compose.yml` : suis « Migrer depuis la 1.2 » dans le README.
+
+- **L'appli lit ton arborescence existante** (par exemple Google Drive synchronisé par Cloud Sync),
+  montée en **lecture seule** : rien n'est jamais copié, modifié ni supprimé dans tes dossiers.
+- **Plus d'envoi de fichiers depuis l'appli** : pour ajouter un document, dépose-le dans le bon
+  dossier de Drive. L'onglet **Importer** devient **Dossier**.
+- Analyse automatique toutes les heures (et bouton « Analyser le dossier maintenant ») : chaque
+  nouveau fichier reçoit une fiche **à classer**, pré-remplie d'après son **chemin** (bien,
+  catégorie, date) puis d'après son contenu.
+- Fiches à classer **regroupées par dossier**, avec validation d'un dossier entier d'un coup.
+- **Fichier déplacé ou renommé** : reconnu à son empreinte, il garde sa fiche. **Fichier
+  supprimé** : la fiche est conservée et marquée « fichier introuvable ».
+- Fiche d'un bien : nouveau champ **Dossier du bien** (par exemple `Appartements/Pinel`).
+- Rattacher un fichier à une fiche ou à un contrat : recherche par nom ou par dossier.
+
 ## 1.2.0 — sécurité
 
 ⚠️ Change la configuration : suis « Migrer depuis la 1.1 » dans le README.

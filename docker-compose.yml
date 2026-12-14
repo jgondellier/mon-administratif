@@ -16,7 +16,10 @@ services:
     environment:
       - WATCHTOWER_URL=http://admin-watchtower:8080/v1/update
     volumes:
-      - ./data:/srv/data      # base et fichiers : restent sur le NAS
+      - ./data:/srv/data      # base des fiches : reste sur le NAS
+      # Ton arborescence de documents (Google Drive synchronisé par Cloud Sync), en LECTURE SEULE (:ro) :
+      # l'appli ne peut rien y créer, modifier ni supprimer. Remplace le chemin de gauche par le tien.
+      - /volume1/TON-PARTAGE/GoogleDrive:/srv/documents:ro
     security_opt: [no-new-privileges:true]
     labels:
       - com.centurylinklabs.watchtower.enable=true

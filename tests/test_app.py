@@ -18,40 +18,44 @@ def client(tmp_path, monkeypatch, **env):
         monkeypatch.delenv(k, raising=False)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
-    return TestClient(main.creer_app(str(tmp_path)))
+    return TestClient(main.creer_app(str(tmp_path), str(tmp_path / "pas-de-source"), scan_auto=False))
 
 
-def test_crud_fichier_et_export(tmp_path, monkeypatch):
+def test_crud_et_pieces_attendues(tmp_path, monkeypatch):
     c = client(tmp_path, monkeypatch)
     assert c.get("/api/etat").json()["connecte"]
     assert "categories" in c.get("/api/referentiel").json()
 
     b = c.post("/api/biens", json={"name": "Studio Lyon", "regime": "lmnp",
                                    "expected": [{"cat": "tf", "n": 1}, {"cat": "copro", "n": 4}]}, headers=H).json()
-    f = c.post("/api/fichiers", files={"fichier": ("Taxe foncière.pdf", PDF, "application/pdf")}, headers=H).json()
     d = c.post("/api/docs", json={"title": "Taxe foncière", "cat": "tf", "sens": "out", "montant": 812.5,
-                                  "date": "2026-10-15", "bienId": b["id"], **f}, headers=H).json()
+                                  "date": "2026-10-15", "bienId": b["id"]}, headers=H).json()
     c.post("/api/docs", json={"title": "Appel T1", "cat": "copro", "sens": "out", "montant": 210,
                               "date": "2026-01-10", "bienId": b["id"]}, headers=H)
 
     donnees = c.get("/api/donnees").json()
-    assert len(donnees["docs"]) == 2 and donnees["biens"][0]["name"] == "Studio Lyon"
-    assert c.get(f"/fichiers/{f['assetId']}").content == PDF
-
+    assert len(donnees["docs"]) == 2 and donnees["biens"][0]["name"] == "Studio Lyon" and donnees["fichiers"] == {}
     att = {p["cat"]: p for p in pieces_attendues(donnees["biens"][0], donnees["docs"], 2026)}
     assert att["tf"]["ok"] and att["copro"]["got"] == 1 and not att["copro"]["ok"]
 
-    r = c.get(f"/api/export/{b['id']}?annee=2026")
-    assert r.status_code == 200
-    z = zipfile.ZipFile(io.BytesIO(r.content))
-    noms = z.namelist()
-    assert any(n.startswith("pieces/") and n.endswith(".pdf") for n in noms)
-    csv = z.read(next(n for n in noms if n.endswith(".csv"))).decode("utf-8-sig")
+    z = zipfile.ZipFile(io.BytesIO(c.get(f"/api/export/{b['id']}?annee=2026").content))
+    csv = z.read(next(n for n in z.namelist() if n.endswith(".csv"))).decode("utf-8-sig")
     assert "812,50" in csv and "Charges de copropriété\";1;4" in csv
-
-    # suppression : le fichier devenu inutile est effacé
     assert c.delete(f"/api/docs/{d['id']}", headers=H).json()["ok"]
-    assert c.get(f"/fichiers/{f['assetId']}").status_code == 404
+    assert len(c.get("/api/donnees").json()["docs"]) == 1
+
+
+def test_fichier_envoye_avant_la_1_3_toujours_servi(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch)
+    store = c.app.state.store
+    i = "ancienfichier01"
+    (tmp_path / "fichiers" / i).write_bytes(PDF)
+    with store._db:
+        store._db.execute("insert into fichiers(id, nom, type, taille, cree) values(?,?,?,?,0)", (i, "vieux.pdf", "application/pdf", len(PDF)))
+    d = c.post("/api/docs", json={"title": "Vieux", "assetId": i}, headers=H).json()
+    assert c.get(f"/fichiers/{i}").content == PDF
+    c.delete(f"/api/docs/{d['id']}", headers=H)
+    assert c.get(f"/fichiers/{i}").status_code == 404
 
 
 def test_csrf_et_validation(tmp_path, monkeypatch):
@@ -59,8 +63,9 @@ def test_csrf_et_validation(tmp_path, monkeypatch):
     assert c.post("/api/docs", json={"title": "x"}).status_code == 403          # sans en-tête
     assert c.post("/api/inconnu", json={}, headers=H).status_code == 404
     assert c.put("/api/docs/../../x", json={}, headers=H).status_code == 404
-    r = c.post("/api/fichiers", files={"fichier": ("a.html", b"<script>", "text/html")}, headers=H)
-    assert r.status_code == 400
+    # plus d'envoi de fichiers : les documents viennent uniquement de l'arborescence
+    assert c.post("/api/fichiers", files={"fichier": ("a.pdf", PDF, "application/pdf")}, headers=H).status_code in (404, 405)
+    assert c.post("/api/importer", files={"fichier": ("a.pdf", PDF, "application/pdf")}, headers=H).status_code in (404, 405)
     assert c.get("/fichiers/inexistant123").status_code == 404
 
 
@@ -114,34 +119,6 @@ def test_session_et_ip(monkeypatch):
     assert auth.session_valide({"mode": "google", "user": "moi@gmail.com", "debut": 0}, 100)
     assert not auth.session_valide({"mode": "google", "user": "pirate@gmail.com", "debut": 0}, 100)
     assert auth.ip_depuis_entetes({"X-Forwarded-For": "6.6.6.6, 1.2.3.4"}) == "1.2.3.4"
-
-
-def test_import_en_lot_et_recherche(tmp_path, monkeypatch):
-    pytest.importorskip("reportlab")
-    from reportlab.pdfgen import canvas
-
-    p = tmp_path / "facture.pdf"
-    c = canvas.Canvas(str(p))
-    for i, l in enumerate(["SUEZ Eau France", "Facture du 05/01/2026", "N° contrat : 4567812", "Total à payer : 112,05 €",
-                           "Compteur situé au 12 rue des Lilas"]):
-        c.drawString(60, 780 - 18 * i, l)
-    c.save()
-    cl = client(tmp_path / "data", monkeypatch)
-    b = cl.post("/api/biens", json={"name": "Studio", "adresse": "12 rue des Lilas", "expected": [{"cat": "eau", "n": 1}]}, headers=H).json()
-    r = cl.post("/api/importer", files={"fichier": ("scan.pdf", p.read_bytes(), "application/pdf")}, headers=H).json()
-    d = r["doc"]
-    assert r["methode"] == "texte" and d["aClasser"] is True
-    assert d["emetteur"] == "Suez" and d["montant"] == 112.05 and d["date"] == "2026-01-05" and d["bienId"] == b["id"]
-    # un document à classer ne compte pas dans les pièces reçues
-    donnees = cl.get("/api/donnees").json()
-    assert not pieces_attendues(donnees["biens"][0], donnees["docs"], 2026)[0]["ok"]
-    # recherche dans le texte du fichier
-    assert cl.get("/api/recherche?q=4567812").json()["docs"] == [d["id"]]
-    assert cl.get("/api/recherche?q=introuvable").json()["docs"] == []
-    # analyse d'un fichier déjà lu : texte en cache
-    assert cl.post(f"/api/analyser/{d['assetId']}", headers=H).json()["methode"] == "cache"
-    # un fichier rattaché ne peut pas être supprimé seul
-    assert cl.delete(f"/api/fichiers/{d['assetId']}", headers=H).status_code == 409
 
 
 def test_reseau_local_hors_blocage_general():

@@ -8,6 +8,7 @@ LABEL org.opencontainers.image.source="https://github.com/jgondellier/mon-admini
 ENV APP_VERSION=${VERSION} \
     TZ=Europe/Paris \
     ADMIN_DATA_DIR=/srv/data \
+    ADMIN_SOURCE_DIR=/srv/documents \
     PYTHONUNBUFFERED=1
 
 # Lecture des documents : pdftotext/pdftoppm (poppler) et OCR Tesseract en français

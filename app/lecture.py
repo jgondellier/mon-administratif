@@ -189,13 +189,19 @@ def trouver_date(t: str, cle: str) -> str | None:
     return ds[0][1] if ds else None
 
 
+def type_document(texte: str) -> tuple[str, str, str] | None:
+    """(clé, catégorie, libellé) si le texte correspond à un type précis de document (fiche de paie, taxe foncière…)."""
+    t = simplifier(texte)
+    return next(((k, cat, lab) for k, mots, cat, lab in TYPES if any(m in t for m in mots)), None)
+
+
 def analyser(texte: str, biens: list[dict] | None = None) -> dict:
     """Champs devinés d'après le texte. Rien n'est garanti : l'utilisateur valide."""
     t = simplifier(texte)
     res: dict = {}
     if not t.strip():
         return res
-    type_ = next(((k, cat, lab) for k, mots, cat, lab in TYPES if any(m in t for m in mots)), None)
+    type_ = type_document(t)
     four = next(((nom, cat) for nom, mots, cat in FOURNISSEURS if any(re.search(r"(?<![a-z])" + re.escape(m), t) for m in mots)), None)
 
     cle = type_[0] if type_ else "_"

@@ -7,12 +7,13 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 import auth
+import dossier as arbo
 import lecture
 import maj
 from export import dossier_comptable
@@ -22,13 +23,20 @@ from store import COLLECTIONS, Store, id_valide, nouvel_id
 ICI = Path(__file__).resolve().parent
 STATIC = ICI / "static"
 DATA = os.environ.get("ADMIN_DATA_DIR", str(ICI.parent / "data"))
+SOURCE = os.environ.get("ADMIN_SOURCE_DIR", "/srv/documents")
 
 
-def creer_app(dossier: str | None = None) -> FastAPI:
-    store = Store(dossier or DATA)
+def creer_app(dossier: str | None = None, source: str | None = None, scan_auto: bool | None = None) -> FastAPI:
+    store = Store(dossier or DATA, source or SOURCE)
+    indexeur = arbo.Indexeur(store)
+    if scan_auto is None:
+        scan_auto = os.environ.get("ADMIN_SCAN_AUTO", "1") != "0"
+    if scan_auto and indexeur.configure():
+        indexeur.boucle(max(5, int(os.environ.get("ADMIN_SCAN_MINUTES", "60"))) * 60)
     limiteur = auth.Limiteur()
     mode = auth.mode()
     app = FastAPI(title="Mon administratif", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.store, app.state.indexeur = store, indexeur
     https = mode == "google" or os.environ.get("AUTH_COOKIE_SECURE", "") == "1"
     app.add_middleware(SessionMiddleware, secret_key=auth.secret_cookie(), session_cookie="admin_session",
                        max_age=auth.SESSION_GOOGLE_S, same_site="lax", https_only=https)
@@ -167,23 +175,34 @@ def creer_app(dossier: str | None = None) -> FastAPI:
 
     @app.get("/api/donnees", dependencies=[Depends(connecte)])
     def donnees():
-        return {c: store.lister(c) for c in COLLECTIONS}
+        return {**{c: store.lister(c) for c in COLLECTIONS}, "fichiers": store.etat_fichiers()}
 
     def verifier(coll: str, i: str | None = None):
         if coll not in COLLECTIONS or (i is not None and not id_valide(i)):
             raise HTTPException(404, "Introuvable.")
 
     def nettoyer_fichier(ancien: str | None):
+        """Ancien fichier envoyé (1.x) devenu inutile : effacé. Les fichiers de l'arborescence ne sont jamais touchés."""
         if ancien and not store.fichier_utilise(ancien):
             store.supprimer_fichier(ancien)
 
-    @app.post("/api/fichiers", dependencies=[Depends(connecte)])
-    async def televerser(fichier: UploadFile = File(...)):
-        contenu = await fichier.read()
-        try:
-            return store.ajouter_fichier(fichier.filename or "document", fichier.content_type or "", contenu)
-        except ValueError as e:
-            raise HTTPException(400, str(e))
+    # ------------------------------------------------------------ arborescence de documents
+    @app.get("/api/scan", dependencies=[Depends(connecte)])
+    def etat_scan():
+        f = store.etat_fichiers()
+        return {**indexeur.etat, "configure": indexeur.configure(), "source": str(store.source or ""),
+                "fichiers": len(f), "introuvables": sum(1 for x in f.values() if x["absent"])}
+
+    @app.post("/api/scan", dependencies=[Depends(connecte)])
+    def lancer_scan():
+        if not indexeur.configure():
+            raise HTTPException(400, "Dossier de documents introuvable : vérifie le volume dans docker-compose.yml.")
+        return {"lance": indexeur.lancer()}
+
+    @app.get("/api/fichiers", dependencies=[Depends(connecte)])
+    def chercher_fichiers(q: str = ""):
+        """Fichiers de l'arborescence dont le chemin contient les mots, pour rattacher une pièce à une fiche."""
+        return store.chercher_fichiers(lecture.simplifier(q).split())
 
     def lire_et_analyser(asset_id: str) -> dict:
         """Texte du fichier (mis en cache dans la base) et champs devinés."""
@@ -196,42 +215,34 @@ def creer_app(dossier: str | None = None) -> FastAPI:
         if texte is None:
             texte, methode = lecture.extraire(chemin, meta["type"])
             store.enregistrer_texte(asset_id, texte)
-        champs = lecture.analyser(texte, store.lister("biens"))
+        biens = store.lister("biens")
+        if meta.get("chemin"):
+            champs = arbo.proposer(meta["chemin"], texte, biens, chemin.stat().st_mtime)
+        else:
+            champs = lecture.analyser(texte, biens)
         return {"champs": champs, "methode": methode, "caracteres": len(texte.strip())}
 
     @app.post("/api/analyser/{asset_id}", dependencies=[Depends(connecte)])
     def analyser(asset_id: str):
         return lire_et_analyser(asset_id)
 
-    @app.post("/api/importer", dependencies=[Depends(connecte)])
-    async def importer(fichier: UploadFile = File(...)):
-        """Import en lot : enregistre le fichier, le lit et crée un document « à classer »."""
-        contenu = await fichier.read()
-        try:
-            meta = store.ajouter_fichier(fichier.filename or "document", fichier.content_type or "", contenu)
-        except ValueError as e:
-            raise HTTPException(400, str(e))
-        from starlette.concurrency import run_in_threadpool
-
-        lu = await run_in_threadpool(lire_et_analyser, meta["assetId"])
-        doc = {"title": Path(meta["fileName"]).stem[:80], "cat": "doc_autre", "sens": "none", "montant": None,
-               "date": "", "emetteur": "", "bienId": "", "notes": "", **lu["champs"], **meta,
-               "aClasser": True, "created": time.time() * 1000}
-        return {"doc": store.ecrire("docs", nouvel_id(), doc), "methode": lu["methode"], "caracteres": lu["caracteres"]}
+    @app.post("/api/valider", dependencies=[Depends(connecte)])
+    async def valider(request: Request):
+        """Valide d'un coup plusieurs fiches à classer (par exemple tout un dossier)."""
+        corps = await request.json()
+        ids = corps.get("ids") if isinstance(corps, dict) and isinstance(corps.get("ids"), list) else []
+        n = 0
+        for i in ids:
+            if isinstance(i, str) and id_valide(i) and (d := store.lire("docs", i)) and d.get("aClasser"):
+                store.ecrire("docs", i, {**d, "aClasser": False})
+                n += 1
+        return {"valides": n}
 
     @app.get("/api/recherche", dependencies=[Depends(connecte)])
     def recherche(q: str = ""):
         mots = lecture.simplifier(q).split()
         ids = store.rechercher_texte(mots)
         return {c: [x["id"] for x in store.lister(c) if x.get("assetId") in ids] for c in ("docs", "contrats")}
-
-    @app.delete("/api/fichiers/{i}", dependencies=[Depends(connecte)])
-    def supprimer_fichier(i: str):
-        """Fichier choisi puis abandonné dans un formulaire : effacé s'il n'est rattaché à rien."""
-        if store.fichier_utilise(i):
-            raise HTTPException(409, "Fichier utilisé par un document.")
-        store.supprimer_fichier(i)
-        return {"ok": True}
 
     @app.get("/fichiers/{i}", dependencies=[Depends(connecte)], include_in_schema=False)
     def lire_fichier(i: str):

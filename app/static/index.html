@@ -43,7 +43,7 @@ section[data-v]{display:none}section[data-v].on{display:block}
     <button class="pri" id="add">+ Ajouter</button>
   </div>
   <nav id="nav">
-    <a href="#accueil">Accueil</a><a href="#documents">Documents</a><a href="#contrats">Contrats</a><a href="#biens">Locatif</a><a href="#importer">Importer</a><a href="#rapports">Rapports</a><a href="#reglages">Réglages</a>
+    <a href="#accueil">Accueil</a><a href="#documents">Documents</a><a href="#contrats">Contrats</a><a href="#biens">Locatif</a><a href="#dossier">Dossier</a><a href="#rapports">Rapports</a><a href="#reglages">Réglages</a>
   </nav>
 </header>
 <div id="maj-bandeau" hidden></div>
@@ -173,24 +173,28 @@ th{font-size:14px;color:var(--mute);font-weight:600}
 </section>
 
 <style>
-.dropz{display:grid;place-items:center;gap:8px;text-align:center;border:2px dashed var(--line);border-radius:12px;padding:32px 16px;background:var(--card);cursor:pointer;margin-bottom:12px}
-.dropz.over{border-color:var(--red)}
-.dropz b{font:600 20px "Inter Tight",sans-serif}
-.prog{display:grid;gap:4px;margin-bottom:20px;font-size:14px}
-.prog div{display:flex;justify-content:space-between;gap:10px;padding:6px 10px;background:var(--card);border-radius:8px}
-.prog .ko{color:var(--red)}
+.grp{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+.grp summary{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;cursor:pointer;font-weight:600}
+.grp summary span{overflow-wrap:anywhere}
+.grp .list{padding:0 10px 10px;margin:0}
+.grp .acts{padding:0 10px;margin:0 0 10px}
+#sc-card{margin-bottom:16px}
 </style>
-<section data-v="importer">
-  <h2>Importer des documents</h2>
-  <label class="dropz" id="dropz">
-    <b>Dépose tes PDF et photos ici</b>
-    <span class="mute">ou touche pour les choisir · plusieurs à la fois · documents scannés acceptés</span>
-    <input type="file" id="imp-files" multiple accept="application/pdf,image/*" hidden>
-  </label>
-  <p class="mute">Chaque document est lu sur le NAS (texte du PDF, ou reconnaissance des caractères pour un scan) : émetteur, montant, date et bien sont devinés. Il arrive dans « À classer » ; il ne compte dans les totaux et les pièces locatives qu'une fois validé.</p>
-  <div class="prog" id="imp-prog"></div>
+<section data-v="dossier">
+  <h2>Dossier de documents</h2>
+  <div class="card" id="sc-card">
+    <p id="sc-txt" style="margin:0"></p>
+    <p class="mute" id="sc-prog" style="margin:0"></p>
+    <div class="acts" style="margin:0"><button id="sc-run">Analyser le dossier maintenant</button></div>
+  </div>
+  <p class="mute">Les documents restent dans ton arborescence (synchronisée avec Google Drive) : l'appli la lit sans jamais rien modifier. Pour ajouter un document, dépose-le dans le bon dossier de Google Drive. Chaque nouveau fichier arrive dans « À classer », pré-rempli d'après son dossier (bien, catégorie, année) puis d'après son contenu (émetteur, montant, date). Il ne compte dans les totaux et les pièces locatives qu'une fois validé. Un fichier déplacé ou renommé garde sa fiche ; un fichier supprimé est signalé « introuvable ».</p>
   <div class="head"><h2>À classer</h2><span class="mute" id="ac-n"></span></div>
-  <div class="list" id="a-classer"></div>
+  <div id="a-classer" style="margin-bottom:24px"></div>
+  <div id="intr-bloc" hidden>
+    <div class="head"><h2>Fichiers introuvables</h2><span class="mute" id="intr-n"></span></div>
+    <p class="mute">Le fichier n'est plus dans le dossier (supprimé, ou hors des dossiers synchronisés). La fiche est conservée : rattache-la à un autre fichier, ou supprime-la.</p>
+    <div class="list" id="introuvables"></div>
+  </div>
 </section>
 
 <style>
@@ -214,7 +218,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
       <button id="s-gen">Générer</button>
       <div id="s-res" hidden><div class="qr" id="s-qr"></div><pre id="s-lignes"></pre><button id="s-copier">Copier les lignes</button><p class="mute">Colle-les dans admin.env, puis Container Manager → Projet → Arrêter → Démarrer.</p></div>
     </div>
-    <div class="card"><h3>Tes données</h3><p class="mute" style="margin:0">Tout est enregistré sur le NAS dans le dossier <b>data</b> du projet (base admin.db et dossier fichiers). Inclus-le dans Hyper Backup.</p></div>
+    <div class="card"><h3>Tes données</h3><p class="mute" style="margin:0">Les fiches sont dans le dossier <b>data</b> du projet (base admin.db) ; les documents restent dans ton arborescence synchronisée avec Google Drive. Inclus les deux dans Hyper Backup.</p></div>
   </div>
 </section>
 
@@ -233,12 +237,16 @@ label{display:grid;gap:4px;font-size:14px;font-weight:500}
 .exp{display:grid;grid-template-columns:minmax(0,1fr) 5em 44px;gap:6px;margin-bottom:6px}
 .exp button{padding:0}
 .ai{font-size:14px;color:var(--mute)}
+.pick{display:grid;gap:4px;max-height:220px;overflow:auto}.pick:empty{display:none}
+.pick button{text-align:start;min-height:36px;font-size:14px;font-weight:400;overflow-wrap:anywhere}
+.cur{display:flex;gap:8px;align-items:center;justify-content:space-between}.cur button{min-height:32px;padding:2px 10px;font-size:14px}
 </style>
 <dialog id="dlg-doc"><form method="dialog" id="f-doc">
   <h2 id="doc-h">Nouveau document</h2>
   <div class="drop">
-    <label>Fichier (PDF ou photo)<input type="file" id="d-file" accept="application/pdf,image/*"></label>
     <div id="d-cur" class="clip"></div>
+    <label>Chercher un fichier du dossier<input type="search" id="d-pick" autocomplete="off" placeholder="Chercher par nom ou dossier : pinel taxe 2024…"></label>
+    <div class="pick" id="d-pick-res"></div>
     <div class="ai" id="d-lu"></div>
   </div>
   <label>Libellé<input id="d-title" required placeholder="Ex. Facture EDF janvier"></label>
@@ -267,8 +275,11 @@ label{display:grid;gap:4px;font-size:14px;font-weight:500}
     <label>Bien concerné<select id="c-bien"></select></label>
   </div>
   <label>Contact (téléphone, espace client)<input id="c-contact"></label>
-  <label>Pièce jointe (attestation, conditions)<input type="file" id="c-file" accept="application/pdf,image/*"></label>
-  <div id="c-cur" class="clip"></div>
+  <div class="drop">
+    <div id="c-cur" class="clip"></div>
+    <label>Pièce jointe du dossier (attestation, conditions)<input type="search" id="c-pick" autocomplete="off" placeholder="Chercher par nom ou dossier"></label>
+    <div class="pick" id="c-pick-res"></div>
+  </div>
   <label>Notes<textarea id="c-notes" rows="2"></textarea></label>
   <div class="foot"><button type="button" class="warn" id="c-del" hidden>Supprimer</button><span class="sp"></span><button value="cancel" formnovalidate>Annuler</button><button class="pri" value="ok">Enregistrer</button></div>
 </form></dialog>
@@ -285,6 +296,8 @@ label{display:grid;gap:4px;font-size:14px;font-weight:500}
     <label>Début du bail<input id="b-bail" type="date"></label>
     <label id="b-pinel-l">Fin d'engagement Pinel<input id="b-pinel" type="date"></label>
   </div>
+  <label>Dossier du bien dans ton arborescence<input id="b-dossier" list="dossiers" placeholder="Appartements/Pinel"><span class="mute" style="font-weight:400">Les fichiers rangés dessous sont rattachés à ce bien.</span></label>
+  <datalist id="dossiers"></datalist>
   <div>
     <h3 style="margin-bottom:6px">Pièces attendues chaque année</h3>
     <p class="mute" style="margin:0 0 8px">Catégorie et nombre de pièces à réunir par an (ex. 4 appels de charges de copropriété).</p>
@@ -297,7 +310,7 @@ label{display:grid;gap:4px;font-size:14px;font-weight:500}
 
 <dialog id="dlg-add"><form method="dialog" style="gap:8px">
   <h2>Ajouter</h2>
-  <button value="doc" class="pri">Un document (facture, fiche de paie…)</button>
+  <button value="doc" class="pri">Une fiche document (rattachée à un fichier du dossier ou sans fichier)</button>
   <button value="ct">Un contrat (assurance, énergie…)</button>
   <button value="bien">Un bien locatif</button>
   <button value="cancel">Annuler</button>
