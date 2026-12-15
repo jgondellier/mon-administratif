@@ -313,7 +313,8 @@ $('#form-bien').addEventListener('submit',async e=>{
   const exp=[...$('#b-exp').children].map(r=>({cat:r.querySelector('select').value,n:Math.max(1,+r.querySelector('input').value||1)}));
   try{
     const data={...(bEdit||{}),name:$('#b-name').value.trim(),regime:$('#b-reg').value,adresse:$('#b-addr').value.trim(),locataire:$('#b-loc').value.trim(),loyer:numOrNull($('#b-loyer').value),charges:numOrNull($('#b-charges').value),debutBail:$('#b-bail').value,finPinel:$('#b-pinel').value,dossier:$('#b-dossier').value.trim().replace(/^\/+|\/+$/g,''),notes:$('#b-notes').value.trim(),expected:exp};
-    delete data.id;await save('biens',bEdit?.id,data);dbien.close();
+    delete data.id;const r=await save('biens',bEdit?.id,data);dbien.close();
+    const n=r.fichesMisesAJour||0;if(n)status(`${n} fiche${n>1?'s':''} à classer rattachée${n>1?'s':''} à ${data.name}.`);
   }catch(x){status('Enregistrement impossible : '+x.message)}
 });
 

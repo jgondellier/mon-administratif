@@ -236,3 +236,33 @@ def test_dossiers_exclus(arbo):
     docs, _ = docs_par_fichier(c)
     assert docs["Appartements/Pinel/Photos/salon.pdf"]["aClasser"] and "Appartements/Pinel/paie.pdf" in docs
     assert c.put("/api/exclusions", json={"dossiers": "x"}, headers=H).status_code == 400
+
+
+def test_dossier_du_bien_applique_aux_fiches_a_classer(arbo):
+    c, src = arbo
+    c.app.state.indexeur.passage()                       # analyse AVANT de créer le bien
+    docs, _ = docs_par_fichier(c)
+    tf, syndic = docs["Appartements/Pinel/Impots/2024/avis.pdf"], docs["Appartements/Pinel/Syndic/Appel 2024-03-15.pdf"]
+    assert tf["bienId"] == ""
+    c.post("/api/valider", json={"ids": [syndic["id"]]}, headers=H)
+
+    b = c.post("/api/biens", json={"name": "Mon T2", "dossier": "Appartements/Pinel"}, headers=H).json()
+    assert b["fichesMisesAJour"] == 1
+    docs, _ = docs_par_fichier(c)
+    assert docs["Appartements/Pinel/Impots/2024/avis.pdf"]["bienId"] == b["id"]
+    assert docs["Appartements/Savigny/Assurance/attestation.pdf"]["cat"] == "attest"   # hors bien : simple attestation
+    assert docs["Appartements/Pinel/Syndic/Appel 2024-03-15.pdf"]["bienId"] == ""  # validée : inchangée
+    assert docs["Appartements/Savigny/Assurance/attestation.pdf"]["bienId"] == ""
+
+    # changement de dossier : les fiches à classer suivent
+    r = c.put(f"/api/biens/{b['id']}", json={"name": "Mon T2", "dossier": "Appartements/Savigny"}, headers=H).json()
+    assert r["fichesMisesAJour"] == 2
+    docs, _ = docs_par_fichier(c)
+    assert docs["Appartements/Pinel/Impots/2024/avis.pdf"]["bienId"] == ""
+    assert docs["Appartements/Savigny/Assurance/attestation.pdf"]["bienId"] == b["id"]
+    assert docs["Appartements/Savigny/Assurance/attestation.pdf"]["cat"] == "ass_pno"
+
+    # suppression du bien : plus de rattachement
+    c.delete(f"/api/biens/{b['id']}", headers=H)
+    docs, _ = docs_par_fichier(c)
+    assert docs["Appartements/Savigny/Assurance/attestation.pdf"]["bienId"] == ""

@@ -308,7 +308,10 @@ def creer_app(dossier: str | None = None, source: str | None = None, scan_auto: 
         if not isinstance(corps, dict):
             raise HTTPException(400, "Objet attendu.")
         corps.setdefault("created", time.time() * 1000)
-        return store.ecrire(coll, nouvel_id(), corps)
+        r = store.ecrire(coll, nouvel_id(), corps)
+        if coll == "biens":
+            r = {**r, "fichesMisesAJour": arbo.reappliquer(store, [r.get("dossier") or ""], r["id"])}
+        return r
 
     @app.put("/api/{coll}/{i}", dependencies=[Depends(connecte)])
     async def modifier(coll: str, i: str, request: Request):
@@ -320,6 +323,8 @@ def creer_app(dossier: str | None = None, source: str | None = None, scan_auto: 
         r = store.ecrire(coll, i, corps)
         if avant.get("assetId") != r.get("assetId"):
             nettoyer_fichier(avant.get("assetId"))
+        if coll == "biens":
+            r = {**r, "fichesMisesAJour": arbo.reappliquer(store, [avant.get("dossier") or "", r.get("dossier") or ""], i)}
         return r
 
     @app.delete("/api/{coll}/{i}", dependencies=[Depends(connecte)])
@@ -328,6 +333,8 @@ def creer_app(dossier: str | None = None, source: str | None = None, scan_auto: 
         avant = store.lire(coll, i) or {}
         store.supprimer(coll, i)
         nettoyer_fichier(avant.get("assetId"))
+        if coll == "biens":
+            arbo.reappliquer(store, [avant.get("dossier") or ""], i)
         return {"ok": True}
 
     return app

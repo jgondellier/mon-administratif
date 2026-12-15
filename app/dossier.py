@@ -204,6 +204,28 @@ def proposer(rel: str, texte: str, biens: list[dict], mtime: float) -> dict:
     return champs
 
 
+def reappliquer(store: Store, dossiers: list[str], bien_id: str = "") -> int:
+    """Recalcule les fiches à classer rangées sous ces dossiers (ou rattachées à ce bien) après la création,
+    la modification ou la suppression d'un bien. Les fiches validées ne changent jamais."""
+    prefixes = [_mots(d) for d in dossiers if normaliser_dossier(d)]
+    if not prefixes and not bien_id:
+        return 0
+    fichiers = {f["id"]: (rel, f["mtime"]) for rel, f in store.fichiers_source().items()}
+    biens = store.lister("biens")
+    n = 0
+    for d in store.lister("docs"):
+        if not d.get("aClasser") or d.get("assetId") not in fichiers:
+            continue
+        rel, mtime = fichiers[d["assetId"]]
+        if not (any(_mots(rel).startswith(p) for p in prefixes) or (bien_id and d.get("bienId") == bien_id)):
+            continue
+        nouveau = {**d, **proposer(rel, store.texte(d["assetId"]) or "", biens, mtime or 0)}
+        if nouveau != d:
+            store.ecrire("docs", d["id"], nouveau)
+            n += 1
+    return n
+
+
 # ------------------------------------------------------------------ indexation
 class Indexeur:
     def __init__(self, store: Store):

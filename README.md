@@ -164,7 +164,9 @@ Ce que fait l'analyse :
 - **Inventaire** (quelques secondes, même pour des milliers de fichiers) : chaque PDF ou image
   reçoit une fiche **À classer**, pré-remplie d'après **son chemin** :
   - le **bien** : le dossier réglé dans la fiche du bien (Locatif → Modifier → *Dossier du bien*,
-    par exemple `Appartements/Pinel`), ou à défaut un dossier qui porte le nom du bien ;
+    par exemple `Appartements/Pinel`), ou à défaut un dossier qui porte le nom du bien. Régler ou
+    changer ce dossier met aussi à jour les fiches **déjà à classer** (les fiches validées ne
+    bougent pas) ;
   - la **catégorie** d'après le nom des dossiers : `Feuille de paie` → salaire, `Syndic` ou `AG`
     → charges de copropriété, `Assurance Proprietaire` → PNO, `pret` → prêt, `Locataire` → bail,
     `Impots` → impôt sur le revenu, ou taxe foncière sous le dossier d'un bien… (liste

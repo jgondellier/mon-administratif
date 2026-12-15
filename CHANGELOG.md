@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 1.4.2
+
+- Régler (ou changer) le **dossier d'un bien** rattache aussitôt à ce bien les fiches **déjà à
+  classer** rangées dessous, avec la catégorie locative (taxe foncière, assurance PNO…). Les fiches
+  validées ne changent pas. Supprimer un bien ou changer son dossier détache ses fiches à classer.
+
 ## 1.4.1
 
 - **Réglages → Vérifier maintenant** : cherche tout de suite une nouvelle version sur GitHub, sans
