@@ -382,7 +382,7 @@ $('#r-logout').onclick=async()=>{await api('/api/logout',{method:'POST'}).catch(
 /* ---------- réglages ---------- */
 function renderReglages(){
   const m=ETAT.maj||{};
-  $('#r-version').textContent='Version installée : '+(m.version||'?')+(m.disponible?` · nouvelle version ${m.nouvelle.version} disponible`:'');
+  $('#r-version').textContent='Version installée : '+(m.version||'?')+(m.disponible?` · nouvelle version ${m.nouvelle.version} disponible`:'')+(m.verifie?` · vérifié le ${new Date(m.verifie*1000).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}`:'');
   $('#r-maj').hidden=!(m.disponible&&m.watchtower);
   $('#r-auth').textContent={google:'Connexion par compte Google'+(ETAT.user?' ('+ETAT.user+')':''),motdepasse:'Connexion par mot de passe + code',aucune:'Aucune connexion : à n\'utiliser qu\'en réseau local.'}[ETAT.auth]||'';
   $('#r-logout').hidden=ETAT.auth==='aucune';$('#r-secu').hidden=ETAT.auth!=='aucune';
@@ -395,6 +395,13 @@ async function lancerMaj(){
   try{const r=await api('/api/maj',{method:'POST'});$('#r-maj-msg').textContent=r.message;status(r.message)}catch(x){$('#r-maj-msg').textContent=x.message}
 }
 $('#r-maj').onclick=lancerMaj;
+$('#r-verif').onclick=async()=>{
+  const btn=$('#r-verif');btn.disabled=true;$('#r-maj-msg').textContent='Vérification sur GitHub…';
+  try{const m=await api('/api/maj/verifier',{method:'POST'});ETAT.maj=m;renderReglages();
+    $('#r-maj-msg').textContent=!m.joignable?'GitHub injoignable depuis le NAS : nouvel essai automatique dans 10 minutes.':m.disponible?(m.watchtower?`Version ${m.nouvelle.version} disponible : clique sur « Installer la mise à jour ».`:`Version ${m.nouvelle.version} disponible, mais le bouton de mise à jour demande WATCHTOWER_HTTP_API_TOKEN dans admin.env. Mets à jour depuis Container Manager.`):'Tu as la dernière version.';
+  }catch(x){$('#r-maj-msg').textContent=x.message}
+  btn.disabled=false;
+};
 $('#s-gen').onclick=async()=>{
   try{const r=await api('/api/securite/generer',{method:'POST',body:{password:$('#s-mdp').value}});
     $('#s-res').hidden=false;$('#s-lignes').textContent=r.lignes;

@@ -74,18 +74,26 @@ def creer_app(dossier: str | None = None, source: str | None = None, scan_auto: 
         return auth.ip_depuis_entetes(dict(request.headers), request.client.host if request.client else "local")
 
     # ------------------------------------------------------------ mises à jour (GitHub, toutes les 6 h)
-    cache = {"t": 0.0, "release": None}
+    cache = {"t": 0.0, "release": None, "ok": None}
+    REVERIFIER_S, ECHEC_S = 6 * 3600, 10 * 60
 
-    def rafraichir():
-        cache["release"] = maj.derniere_release()
+    def rafraichir() -> bool:
+        rel = maj.derniere_release()
+        if rel and rel.get("version"):
+            cache.update(release=rel, ok=time.time())
+            return True
+        # GitHub injoignable : on garde la dernière réponse connue et on réessaie dans 10 minutes
+        cache["t"] = time.time() - REVERIFIER_S + ECHEC_S
+        return False
 
     def etat_maj() -> dict:
-        if time.time() - cache["t"] > 6 * 3600:
+        if time.time() - cache["t"] > REVERIFIER_S:
             cache["t"] = time.time()
             threading.Thread(target=rafraichir, daemon=True).start()
         loc, rel = maj.version_locale(), cache["release"]
         dispo = bool(rel) and maj.mise_a_jour_disponible(loc, rel["version"])
-        return {"version": loc, "disponible": dispo, "nouvelle": rel if dispo else None, "watchtower": maj.watchtower_configure()}
+        return {"version": loc, "disponible": dispo, "nouvelle": rel if dispo else None, "watchtower": maj.watchtower_configure(),
+                "verifie": cache["ok"]}
 
     # ------------------------------------------------------------ pages
     @app.get("/", include_in_schema=False)
@@ -275,6 +283,13 @@ def creer_app(dossier: str | None = None, source: str | None = None, scan_auto: 
             raise HTTPException(404, "Bien introuvable.")
         return Response(contenu, media_type="application/zip",
                         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(nom)}"})
+
+    @app.post("/api/maj/verifier", dependencies=[Depends(connecte)])
+    def verifier_maj():
+        """Interroge GitHub tout de suite, sans attendre la vérification des 6 heures."""
+        cache["t"] = time.time()
+        ok = rafraichir()
+        return {**etat_maj(), "joignable": ok}
 
     @app.post("/api/maj", dependencies=[Depends(connecte)])
     def lancer_maj():

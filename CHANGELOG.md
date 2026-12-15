@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 1.4.1
+
+- **Réglages → Vérifier maintenant** : cherche tout de suite une nouvelle version sur GitHub, sans
+  attendre la vérification des 6 heures, et indique la date de la dernière vérification.
+- Si GitHub est injoignable, nouvel essai au bout de 10 minutes (au lieu de 6 heures), et la
+  dernière version connue reste affichée.
+
 ## 1.4.0 — dossiers exclus
 
 - **Exclure des dossiers** de l'arborescence (photos, modèles, billets…) : bouton « Exclure ce

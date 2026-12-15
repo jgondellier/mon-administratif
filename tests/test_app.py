@@ -131,3 +131,18 @@ def test_reseau_local_hors_blocage_general():
         lim.echec("192.168.1.20", 1002.0)
     assert lim.bloque("192.168.1.20", 1003.0) > 0   # mais 5 erreurs locales bloquent quand même
     assert auth.est_local("local") and auth.est_local("127.0.0.1") and not auth.est_local("8.8.8.8")
+
+
+def test_verifier_maj_maintenant(tmp_path, monkeypatch):
+    c = client(tmp_path, monkeypatch)
+    monkeypatch.setattr(main.maj, "version_locale", lambda: "1.3.1")
+    monkeypatch.setattr(main.maj, "derniere_release", lambda: None)
+    r = c.post("/api/maj/verifier", headers=H).json()
+    assert r["joignable"] is False and r["disponible"] is False
+    monkeypatch.setattr(main.maj, "derniere_release", lambda: {"version": "1.4.0", "notes": "", "url": "", "date": ""})
+    r = c.post("/api/maj/verifier", headers=H).json()
+    assert r["joignable"] and r["disponible"] and r["nouvelle"]["version"] == "1.4.0" and r["verifie"]
+    # un échec ultérieur garde la dernière réponse connue
+    monkeypatch.setattr(main.maj, "derniere_release", lambda: None)
+    assert c.post("/api/maj/verifier", headers=H).json()["disponible"]
+    assert c.post("/api/maj/verifier").status_code == 403

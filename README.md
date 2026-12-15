@@ -128,7 +128,8 @@ connexion, et `http://TON-IP-PUBLIQUE:8502` ne répond pas.
 
 ## Mettre à jour
 
-L'appli vérifie GitHub toutes les 6 heures et affiche un bandeau quand une version sort.
+L'appli vérifie GitHub toutes les 6 heures (10 minutes après un échec) et affiche un bandeau quand
+une version sort. Pour ne pas attendre : **Réglages → Vérifier maintenant**.
 
 - **Sur demande** (par défaut) : bouton **Mettre à jour** du bandeau (ou onglet **Réglages**).
   Watchtower télécharge l'image et redémarre l'appli ; recharge la page au bout d'une minute.
