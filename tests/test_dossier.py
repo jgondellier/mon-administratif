@@ -189,3 +189,50 @@ def test_fiche_a_classer_supprimee_si_fichier_disparu(arbo):
     assert idx.passage()["compte"]["nouveaux"] == 1
     docs, _ = docs_par_fichier(c)
     assert docs["Entreprise/Cardif/Feuille de paie/2024-01.pdf"]["aClasser"]
+
+
+def test_dossiers_exclus(arbo):
+    c, src = arbo
+    idx = c.app.state.indexeur
+    idx.lancer = lambda: False      # les passages sont lancés à la main ci-dessous
+    pdf(src / "Appartements/Pinel/Photos/salon.pdf", ["Photo"])
+    idx.passage()
+    docs, _ = docs_par_fichier(c)
+    syndic = docs["Appartements/Pinel/Syndic/Appel 2024-03-15.pdf"]
+    c.post("/api/valider", json={"ids": [syndic["id"]]}, headers=H)
+
+    # exclusion après coup : fiches à classer supprimées, fiche validée conservée, fichiers intacts
+    r = c.put("/api/exclusions", json={"dossiers": ["/appartements/pinel/", "Appartements/Pinel/Photos", "..", "a/../b"]}, headers=H).json()
+    assert r["exclus"] == ["appartements/pinel", "Appartements/Pinel/Photos"]
+    assert c.get("/api/scan").json()["exclus"] == r["exclus"]
+    e = idx.passage()["compte"]
+    assert e["nouveaux"] == 0 and e["introuvables"] == 0
+    docs, d = docs_par_fichier(c)
+    assert set(docs) == {"Appartements/Pinel/Syndic/Appel 2024-03-15.pdf", "Appartements/Savigny/Assurance/attestation.pdf",
+                         "Entreprise/Cardif/Feuille de paie/2024-01.pdf", "Eau et Force/Facture du 05-01-2025.pdf"}
+    assert not d["fichiers"][syndic["assetId"]]["absent"]
+    assert (src / "Appartements/Pinel/Photos/salon.pdf").exists()
+
+    # nouveau fichier dans un dossier exclu : pas de fiche
+    pdf(src / "Appartements/Pinel/AG/pv 2025.pdf", ["PV"])
+    assert idx.passage()["compte"]["nouveaux"] == 0
+
+    # fichier validé déplacé vers un dossier exclu : il garde sa fiche
+    shutil.move(src / "Eau et Force/Facture du 05-01-2025.pdf", src / "Appartements/Pinel/eau.pdf")
+    eau = docs["Eau et Force/Facture du 05-01-2025.pdf"]
+    c.post("/api/valider", json={"ids": [eau["id"]]}, headers=H)
+    e = idx.passage()["compte"]
+    assert e["deplaces"] == 1 and e["introuvables"] == 0
+    # fichier à classer déplacé vers un dossier exclu : fiche supprimée
+    shutil.move(src / "Entreprise/Cardif/Feuille de paie/2024-01.pdf", src / "Appartements/Pinel/paie.pdf")
+    e = idx.passage()["compte"]
+    assert e["exclues"] == 1 and e["introuvables"] == 0
+    docs, _ = docs_par_fichier(c)
+    assert "Appartements/Pinel/eau.pdf" in docs and "Appartements/Pinel/paie.pdf" not in docs
+
+    # ne plus exclure : les fichiers reçoivent une fiche à classer
+    c.put("/api/exclusions", json={"dossiers": []}, headers=H)
+    idx.passage()
+    docs, _ = docs_par_fichier(c)
+    assert docs["Appartements/Pinel/Photos/salon.pdf"]["aClasser"] and "Appartements/Pinel/paie.pdf" in docs
+    assert c.put("/api/exclusions", json={"dossiers": "x"}, headers=H).status_code == 400

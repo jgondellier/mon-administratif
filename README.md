@@ -188,6 +188,12 @@ pour la corriger, ou **Valider tel quel** tout un dossier bien rangé d'un coup.
     introuvable** (accueil et onglet Dossier). S'il revient, il est rattaché de nouveau. Sinon,
     rattache la fiche à un autre fichier ou supprime-la.
 - **Supprimer une fiche** ne touche jamais au fichier, et la fiche ne revient pas.
+- **Dossiers exclus** (photos, modèles, billets…) : bouton **Exclure ce dossier** sur un groupe
+  « À classer », ou carte **Dossiers exclus** de l'onglet Dossier pour exclure un dossier plus haut
+  (par exemple `Animaux`). Aucune fiche n'est créée dans ces dossiers et leurs sous-dossiers ; les
+  fiches à classer qui s'y trouvent sont supprimées, les fiches validées conservées. Un fichier
+  validé déplacé dans un dossier exclu garde sa fiche. **Ne plus exclure** : les fichiers repartent
+  en « À classer » à l'analyse suivante.
 - Ignorés : fichiers et dossiers cachés, `@eaDir` (vignettes Synology), `#recycle`, et tout ce
   qui n'est ni PDF ni image (les Google Docs, Sheets et fichiers Word ne sont pas lus).
 

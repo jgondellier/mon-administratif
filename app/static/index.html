@@ -190,6 +190,13 @@ th{font-size:14px;color:var(--mute);font-weight:600}
   <p class="mute">Les documents restent dans ton arborescence (synchronisée avec Google Drive) : l'appli la lit sans jamais rien modifier. Pour ajouter un document, dépose-le dans le bon dossier de Google Drive. Chaque nouveau fichier arrive dans « À classer », pré-rempli d'après son dossier (bien, catégorie, année) puis d'après son contenu (émetteur, montant, date). Il ne compte dans les totaux et les pièces locatives qu'une fois validé. Un fichier déplacé ou renommé garde sa fiche. Un fichier supprimé est signalé « introuvable » si sa fiche est validée ; sa fiche est supprimée si elle était encore à classer.</p>
   <div class="head"><h2>À classer</h2><span class="mute" id="ac-n"></span></div>
   <div id="a-classer" style="margin-bottom:24px"></div>
+  <div class="card" style="margin-bottom:24px">
+    <h3>Dossiers exclus</h3>
+    <p class="mute" style="margin:0">Aucune fiche n'est créée pour les fichiers de ces dossiers (et de leurs sous-dossiers) : photos, modèles, billets… Les fiches à classer qui s'y trouvent sont supprimées ; les fiches déjà validées sont conservées. Les fichiers eux-mêmes ne sont jamais touchés.</p>
+    <div class="list" id="excl-list" style="margin:0"></div>
+    <div class="exp" style="grid-template-columns:minmax(0,1fr) auto;margin:0"><input id="excl-in" list="dossiers-excl" placeholder="Ex. Appartements/Pinel/Photos" aria-label="Dossier à exclure"><button id="excl-add" style="padding:8px 14px">Exclure</button></div>
+    <datalist id="dossiers-excl"></datalist>
+  </div>
   <div id="intr-bloc" hidden>
     <div class="head"><h2>Fichiers introuvables</h2><span class="mute" id="intr-n"></span></div>
     <p class="mute">Le fichier n'est plus dans le dossier (supprimé, ou hors des dossiers synchronisés). La fiche est conservée : rattache-la à un autre fichier, ou supprime-la.</p>

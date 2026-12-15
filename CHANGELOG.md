@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 1.4.0 — dossiers exclus
+
+- **Exclure des dossiers** de l'arborescence (photos, modèles, billets…) : bouton « Exclure ce
+  dossier » sur chaque groupe à classer, et carte « Dossiers exclus » dans l'onglet Dossier.
+  Aucune fiche n'y est créée ; les fiches à classer existantes sont supprimées, les fiches validées
+  conservées. Les fichiers ne sont jamais touchés.
+
 ## 1.3.1
 
 - Un fichier supprimé du dossier dont la fiche est **encore à classer** : la fiche est supprimée

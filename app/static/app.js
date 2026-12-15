@@ -156,9 +156,12 @@ function renderDossier(){
   const keys=[...grp.keys()].sort((a,b)=>a.localeCompare(b,'fr'));
   const ouverts=new Set([...document.querySelectorAll('#a-classer details[open]')].map(x=>x.dataset.k));
   $('#a-classer').innerHTML=keys.map(k=>{const ds=grp.get(k).sort((a,b)=>a.date<b.date?1:-1);
-    return `<details class="grp" data-k="${esc(k)}"${ouverts.has(k)||keys.length===1?' open':''}><summary><span>${esc(k)}</span><span class="mute">${ds.length}</span></summary><div class="acts"><button data-valgrp="${esc(k)}">${ds.length>1?`Valider les ${ds.length} tels quels`:'Valider tel quel'}</button></div><div class="list">${ds.slice(0,50).map(docRow).join('')}${ds.length>50?`<p class="mute">+ ${ds.length-50} autres</p>`:''}</div></details>`}).join('')||'<div class="empty">Rien à classer.</div>';
+    return `<details class="grp" data-k="${esc(k)}"${ouverts.has(k)||keys.length===1?' open':''}><summary><span>${esc(k)}</span><span class="mute">${ds.length}</span></summary><div class="acts"><button data-valgrp="${esc(k)}">${ds.length>1?`Valider les ${ds.length} tels quels`:'Valider tel quel'}</button>${k==='(sans dossier)'?'':`<button data-exclgrp="${esc(k)}">Exclure ce dossier</button>`}</div><div class="list">${ds.slice(0,50).map(docRow).join('')}${ds.length>50?`<p class="mute">+ ${ds.length-50} autres</p>`:''}</div></details>`}).join('')||'<div class="empty">Rien à classer.</div>';
   for(const btn of document.querySelectorAll('[data-valgrp]')){const k=btn.dataset.valgrp;
     arm(btn,btn.textContent,`Confirmer : valider ${grp.get(k).length} document${grp.get(k).length>1?'s':''}`,async()=>{await api('/api/valider',{method:'POST',body:{ids:grp.get(k).map(d=>d.id)}});await charger()})}
+  for(const btn of document.querySelectorAll('[data-exclgrp]')){const k=btn.dataset.exclgrp,n=grp.get(k).length;
+    arm(btn,'Exclure ce dossier',`Confirmer : exclure ${k} (${n} fiche${n>1?'s':''} à classer supprimée${n>1?'s':''})`,()=>exclure([...EXCL,k]))}
+  renderExcl();
   const intr=S.docs.filter(absent).sort((a,b)=>a.date<b.date?1:-1);
   $('#intr-bloc').hidden=!intr.length;$('#intr-n').textContent=intr.length||'';
   $('#introuvables').innerHTML=intr.map(docRow).join('');
@@ -327,18 +330,32 @@ $('#dlg-add').addEventListener('close',e=>{const v=e.target.returnValue;if(v==='
 $('#add-ct').onclick=()=>openCt();$('#add-bien').onclick=()=>openBien();
 
 /* ---------- dossier de documents ---------- */
+let EXCL=[];
+function renderExcl(){
+  $('#excl-list').innerHTML=EXCL.map(d=>`<div class="row" style="cursor:default"><span></span><span class="t" style="overflow-wrap:anywhere">${esc(d)}</span><button type="button" data-inclure="${esc(d)}">Ne plus exclure</button></div>`).join('')||'<p class="mute" style="margin:0">Aucun dossier exclu.</p>';
+  $('#excl-list').querySelectorAll('[data-inclure]').forEach(b=>b.onclick=()=>exclure(EXCL.filter(x=>x!==b.dataset.inclure)));
+  const doss=new Set();for(const f of Object.values(S.fichiers)){const p=f.chemin.split('/').slice(0,-1);for(let i=1;i<=p.length;i++)doss.add(p.slice(0,i).join('/'))}
+  $('#dossiers-excl').innerHTML=[...doss].filter(d=>!EXCL.includes(d)).sort().map(x=>`<option value="${esc(x)}">`).join('');
+}
+async function exclure(liste){
+  try{const r=await api('/api/exclusions',{method:'PUT',body:{dossiers:liste}});EXCL=r.exclus;renderExcl();
+    status(r.lance?'Exclusions enregistrées : analyse du dossier en cours.':'Exclusions enregistrées : elles s\'appliqueront à la prochaine analyse.');scanAvant=true;setTimeout(suivreScan,500)}
+  catch(x){status(x.message)}
+}
+$('#excl-add').onclick=()=>{const v=$('#excl-in').value.trim().replace(/^\/+|\/+$/g,'');if(!v)return;$('#excl-in').value='';exclure([...EXCL,v])};
 let scanT=0,scanAvant=false,scanSig='';
 const PHASE={inventaire:'inventaire des fichiers',lecture:'lecture des documents (texte et scans)'};
 async function suivreScan(){
   clearTimeout(scanT);
   let e;try{e=await api('/api/scan')}catch{return}
   const c=e.compte||{};
+  if(JSON.stringify(e.exclus||[])!==JSON.stringify(EXCL)){EXCL=e.exclus||[];renderExcl()}
   if(!e.configure)$('#sc-txt').innerHTML=`<b style="color:var(--red)">Dossier de documents non trouvé.</b> Ajoute le volume de ton dossier Google Drive dans docker-compose.yml (voir le README).`;
   else $('#sc-txt').innerHTML=`<b>${e.fichiers}</b> fichier${e.fichiers>1?'s':''} suivi${e.fichiers>1?'s':''}${e.introuvables?` · <b style="color:var(--red)">${e.introuvables} introuvable${e.introuvables>1?'s':''}</b>`:''}${e.fin?' · dernière analyse le '+new Date(e.fin*1000).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):''}`;
   $('#sc-run').hidden=!e.configure;$('#sc-run').disabled=e.enCours;
   if(e.enCours)$('#sc-prog').textContent=`Analyse en cours : ${PHASE[e.phase]||e.phase}… ${c.vus??0} fichiers vus, ${c.nouveaux??0} nouveaux${e.phase==='lecture'?`, ${c.lus??0} / ${c.aLire??0} lus`:''}.`;
   else if(e.erreur)$('#sc-prog').textContent='Erreur : '+e.erreur;
-  else if(e.fin)$('#sc-prog').textContent=`Dernière analyse : ${c.nouveaux||0} nouveau${c.nouveaux>1?'x':''}, ${c.deplaces||0} déplacé${c.deplaces>1?'s':''} ou renommé${c.deplaces>1?'s':''}, ${c.modifies||0} modifié${c.modifies>1?'s':''}, ${c.introuvables||0} introuvable${c.introuvables>1?'s':''}, ${c.supprimees||0} fiche${c.supprimees>1?'s':''} à classer supprimée${c.supprimees>1?'s':''}, ${c.retrouves||0} retrouvé${c.retrouves>1?'s':''}.`;
+  else if(e.fin)$('#sc-prog').textContent=`Dernière analyse : ${c.nouveaux||0} nouveau${c.nouveaux>1?'x':''}, ${c.deplaces||0} déplacé${c.deplaces>1?'s':''} ou renommé${c.deplaces>1?'s':''}, ${c.modifies||0} modifié${c.modifies>1?'s':''}, ${c.introuvables||0} introuvable${c.introuvables>1?'s':''}, ${c.supprimees||0} fiche${c.supprimees>1?'s':''} à classer supprimée${c.supprimees>1?'s':''}${c.exclues?` (+ ${c.exclues} dans les dossiers exclus)`:''}, ${c.retrouves||0} retrouvé${c.retrouves>1?'s':''}.`;
   else $('#sc-prog').textContent='';
   const sig=[c.nouveaux,c.deplaces,c.introuvables,c.lus].join();
   if((e.enCours&&sig!==scanSig)||(scanAvant&&!e.enCours))await charger();

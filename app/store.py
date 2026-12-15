@@ -41,6 +41,7 @@ class Store:
                 create table if not exists items(coll text not null, id text not null, data text not null,
                                                  maj real not null, primary key(coll, id));
                 create table if not exists fichiers(id text primary key, nom text, type text, taille integer, cree real);
+                create table if not exists reglages(cle text primary key, valeur text not null);
                 """
             )
             colonnes = [r[1] for r in self._db.execute("pragma table_info(fichiers)")]
@@ -128,6 +129,20 @@ class Store:
             return
         with self._verrou, self._db:
             self._db.execute(f"update fichiers set {', '.join(k + '=?' for k in cles)} where id=?", [champs[k] for k in cles] + [i])
+
+    # ------------------------------------------------------------ réglages
+    def reglage(self, cle: str, defaut=None):
+        with self._verrou:
+            r = self._db.execute("select valeur from reglages where cle=?", (cle,)).fetchone()
+        return json.loads(r[0]) if r else defaut
+
+    def ecrire_reglage(self, cle: str, valeur) -> None:
+        with self._verrou, self._db:
+            self._db.execute("insert or replace into reglages values(?,?)", (cle, json.dumps(valeur, ensure_ascii=False)))
+
+    def exclusions(self) -> list[str]:
+        """Dossiers de l'arborescence pour lesquels aucune fiche n'est créée."""
+        return list(self.reglage("exclusions", []))
 
     def supprimer_source(self, i: str) -> None:
         """Oublie un fichier de l'arborescence (la base seulement : le fichier lui-même n'est jamais touché)."""

@@ -190,7 +190,7 @@ def creer_app(dossier: str | None = None, source: str | None = None, scan_auto: 
     @app.get("/api/scan", dependencies=[Depends(connecte)])
     def etat_scan():
         f = store.etat_fichiers()
-        return {**indexeur.etat, "configure": indexeur.configure(), "source": str(store.source or ""),
+        return {**indexeur.etat, "configure": indexeur.configure(), "source": str(store.source or ""), "exclus": store.exclusions(),
                 "fichiers": len(f), "introuvables": sum(1 for x in f.values() if x["absent"])}
 
     @app.post("/api/scan", dependencies=[Depends(connecte)])
@@ -198,6 +198,17 @@ def creer_app(dossier: str | None = None, source: str | None = None, scan_auto: 
         if not indexeur.configure():
             raise HTTPException(400, "Dossier de documents introuvable : vérifie le volume dans docker-compose.yml.")
         return {"lance": indexeur.lancer()}
+
+    @app.put("/api/exclusions", dependencies=[Depends(connecte)])
+    async def exclusions(request: Request):
+        """Dossiers exclus : aucune fiche n'y est créée, les fiches à classer existantes sont supprimées à l'analyse."""
+        corps = await request.json()
+        liste = corps.get("dossiers") if isinstance(corps, dict) else None
+        if not isinstance(liste, list) or not all(isinstance(d, str) for d in liste):
+            raise HTTPException(400, "Liste de dossiers attendue.")
+        dossiers = sorted({arbo.normaliser_dossier(d) for d in liste} - {""}, key=str.lower)
+        store.ecrire_reglage("exclusions", dossiers)
+        return {"exclus": dossiers, "lance": indexeur.lancer()}
 
     @app.get("/api/fichiers", dependencies=[Depends(connecte)])
     def chercher_fichiers(q: str = ""):

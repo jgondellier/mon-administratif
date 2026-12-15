@@ -5,7 +5,7 @@ Chaque passage :
 
 1. Inventaire (rapide) : liste les PDF et images, compare taille et date de modification avec la
    base. Un nouveau fichier reçoit une fiche « à classer » pré-remplie d'après son chemin
-   (bien, catégorie, année). Un fichier déplacé ou renommé est reconnu à son empreinte et garde
+   (bien, catégorie, année), sauf dans les dossiers exclus. Un fichier déplacé ou renommé est reconnu à son empreinte et garde
    sa fiche. Un fichier disparu est marqué « introuvable » si sa fiche est validée ; ses fiches
    encore à classer sont supprimées.
 2. Lecture (lente) : texte des PDF, OCR des scans, puis les fiches encore à classer sont
@@ -78,6 +78,18 @@ ASSURANCE_SEULE = re.compile(r"^assurances?$")
 def ignore(nom: str) -> bool:
     """Dossiers et fichiers techniques : cachés, vignettes Synology (@eaDir), corbeille (#recycle), brouillons Office."""
     return nom.startswith((".", "@", "#", "~$")) or nom.lower() in ("thumbs.db", "desktop.ini")
+
+
+def normaliser_dossier(d: str) -> str:
+    """« /Animaux/ » → « Animaux » ; refuse les remontées (..)."""
+    parties = [x for x in str(d or "").replace("\\", "/").split("/") if x and x != "."]
+    return "" if ".." in parties else "/".join(parties)
+
+
+def est_exclu(dossiers: list[str]):
+    """Fonction qui dit si un chemin est dans un des dossiers exclus (sans tenir compte des majuscules)."""
+    prefixes = [d.lower() + "/" for d in dossiers if d]
+    return lambda rel: any(rel.lower().startswith(p) for p in prefixes)
 
 
 def parcourir(source: Path):
@@ -225,7 +237,7 @@ class Indexeur:
     def passage(self, lire: bool = True) -> dict:
         if not self._verrou.acquire(blocking=False):
             return self.etat
-        c = {"vus": 0, "nouveaux": 0, "deplaces": 0, "modifies": 0, "introuvables": 0, "supprimees": 0, "retrouves": 0, "aLire": 0, "lus": 0}
+        c = {"vus": 0, "nouveaux": 0, "deplaces": 0, "modifies": 0, "introuvables": 0, "supprimees": 0, "exclues": 0, "retrouves": 0, "aLire": 0, "lus": 0}
         self.etat = {"enCours": True, "phase": "inventaire", "debut": time.time(), "fin": None, "erreur": "", "compte": c}
         try:
             if not self.configure():
@@ -247,11 +259,37 @@ class Indexeur:
         connus = s.fichiers_source()
         disque = {rel: (taille, mtime, type_) for rel, taille, mtime, type_ in parcourir(source)}
         c["vus"] = len(disque)
+        exclu = est_exclu(s.exclusions())
+        par_fichier: dict[str, list[dict]] = {}
+        for d in s.lister("docs"):
+            if d.get("assetId"):
+                par_fichier.setdefault(d["assetId"], []).append(d)
+        # fichiers rattachés à une fiche validée ou à un contrat : jamais oubliés
+        utilises = {d["assetId"] for ds in par_fichier.values() for d in ds if not d.get("aClasser")}
+        utilises |= {x["assetId"] for x in s.lister("contrats") if x.get("assetId")}
+
+        def retirer_a_classer(i: str, cle: str) -> None:
+            for d in par_fichier.pop(i, []):
+                if d.get("aClasser"):
+                    s.supprimer("docs", d["id"])
+                    c[cle] += 1
+
         # fichiers connus qui ne sont plus à leur place : candidats à un déplacement, par empreinte
         partis = {f["empreinte"]: rel for rel, f in connus.items() if rel not in disque}
+        # vers un dossier exclu, seuls les départs de ce passage sont suivis (évite de relire tout le dossier exclu)
+        recents = {h for h, rel in partis.items() if not connus[rel]["absent"]}
         biens = s.lister("biens")
         for rel, (taille, mtime, type_) in disque.items():
             f = connus.get(rel)
+            if exclu(rel):
+                if f:   # dossier exclu après coup : fiches à classer supprimées, fiches validées conservées
+                    retirer_a_classer(f["id"], "exclues")
+                    if f["id"] not in utilises:
+                        s.supprimer_source(f["id"])
+                        del connus[rel]
+                        continue
+                elif not recents:
+                    continue
             if f and f["taille"] == taille and f["mtime"] == mtime:
                 if f["absent"]:
                     s.maj_source(f["id"], absent=None)
@@ -268,10 +306,18 @@ class Indexeur:
                     c["modifies"] += 1
                 s.maj_source(f["id"], **maj)
                 continue
+            if exclu(rel) and h not in recents:
+                continue
             ancien = partis.pop(h, None)
             if ancien:   # déplacé ou renommé : la fiche suit le fichier
-                s.maj_source(connus[ancien]["id"], chemin=rel, nom=Path(rel).name[:200], taille=taille, mtime=mtime, absent=None)
-                connus[rel] = connus.pop(ancien)
+                g = connus.pop(ancien)
+                if exclu(rel):
+                    retirer_a_classer(g["id"], "exclues")
+                    if g["id"] not in utilises:
+                        s.supprimer_source(g["id"])
+                        continue
+                s.maj_source(g["id"], chemin=rel, nom=Path(rel).name[:200], taille=taille, mtime=mtime, absent=None)
+                connus[rel] = g
                 c["deplaces"] += 1
                 continue
             i = s.ajouter_source(rel, type_, taille, mtime, h)
@@ -280,20 +326,12 @@ class Indexeur:
             s.ecrire("docs", nouvel_id(), doc)
             c["nouveaux"] += 1
         maintenant = time.time()
-        par_fichier: dict[str, list[dict]] = {}
-        for d in s.lister("docs"):
-            if d.get("assetId"):
-                par_fichier.setdefault(d["assetId"], []).append(d)
         for rel, f in connus.items():
             if rel in disque:
                 continue
             # fichier disparu : ses fiches encore à classer sont supprimées, les fiches validées conservées
-            fiches = par_fichier.get(f["id"], [])
-            for d in fiches:
-                if d.get("aClasser"):
-                    s.supprimer("docs", d["id"])
-                    c["supprimees"] += 1
-            if not s.fichier_utilise(f["id"]):
+            retirer_a_classer(f["id"], "supprimees")
+            if f["id"] not in utilises:
                 s.supprimer_source(f["id"])      # s'il revient, il sera traité comme un nouveau fichier
             elif not f["absent"]:
                 s.maj_source(f["id"], absent=maintenant)
