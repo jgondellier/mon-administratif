@@ -338,7 +338,7 @@ async function suivreScan(){
   $('#sc-run').hidden=!e.configure;$('#sc-run').disabled=e.enCours;
   if(e.enCours)$('#sc-prog').textContent=`Analyse en cours : ${PHASE[e.phase]||e.phase}… ${c.vus??0} fichiers vus, ${c.nouveaux??0} nouveaux${e.phase==='lecture'?`, ${c.lus??0} / ${c.aLire??0} lus`:''}.`;
   else if(e.erreur)$('#sc-prog').textContent='Erreur : '+e.erreur;
-  else if(e.fin)$('#sc-prog').textContent=`Dernière analyse : ${c.nouveaux||0} nouveau${c.nouveaux>1?'x':''}, ${c.deplaces||0} déplacé${c.deplaces>1?'s':''} ou renommé${c.deplaces>1?'s':''}, ${c.modifies||0} modifié${c.modifies>1?'s':''}, ${c.introuvables||0} disparu${c.introuvables>1?'s':''}, ${c.retrouves||0} retrouvé${c.retrouves>1?'s':''}.`;
+  else if(e.fin)$('#sc-prog').textContent=`Dernière analyse : ${c.nouveaux||0} nouveau${c.nouveaux>1?'x':''}, ${c.deplaces||0} déplacé${c.deplaces>1?'s':''} ou renommé${c.deplaces>1?'s':''}, ${c.modifies||0} modifié${c.modifies>1?'s':''}, ${c.introuvables||0} introuvable${c.introuvables>1?'s':''}, ${c.supprimees||0} fiche${c.supprimees>1?'s':''} à classer supprimée${c.supprimees>1?'s':''}, ${c.retrouves||0} retrouvé${c.retrouves>1?'s':''}.`;
   else $('#sc-prog').textContent='';
   const sig=[c.nouveaux,c.deplaces,c.introuvables,c.lus].join();
   if((e.enCours&&sig!==scanSig)||(scanAvant&&!e.enCours))await charger();

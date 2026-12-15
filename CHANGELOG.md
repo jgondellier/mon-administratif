@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 1.3.1
+
+- Un fichier supprimé du dossier dont la fiche est **encore à classer** : la fiche est supprimée
+  (au lieu d'être marquée « introuvable »). Les fiches validées restent conservées et marquées
+  « fichier introuvable ». Les fiches à classer déjà introuvables sont nettoyées à la première analyse.
+
 ## 1.3.0 — ton arborescence de documents
 
 ⚠️ Change `docker-compose.yml` : suis « Migrer depuis la 1.2 » dans le README.

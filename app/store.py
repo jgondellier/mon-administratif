@@ -129,6 +129,11 @@ class Store:
         with self._verrou, self._db:
             self._db.execute(f"update fichiers set {', '.join(k + '=?' for k in cles)} where id=?", [champs[k] for k in cles] + [i])
 
+    def supprimer_source(self, i: str) -> None:
+        """Oublie un fichier de l'arborescence (la base seulement : le fichier lui-même n'est jamais touché)."""
+        with self._verrou, self._db:
+            self._db.execute("delete from fichiers where id=? and chemin is not null", (i,))
+
     def a_lire(self) -> list[tuple[str, str, str]]:
         """(id, chemin, type) des fichiers présents dont le texte n'a pas encore été lu."""
         with self._verrou:

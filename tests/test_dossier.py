@@ -163,3 +163,29 @@ def test_indices_du_chemin():
     assert dossier.date_du_chemin("a/paie 2021-07.pdf", 0) == "2021-07-01"
     assert dossier.date_du_chemin("Impots/2019/avis.pdf", time.mktime((2024, 5, 1, 12, 0, 0, 0, 0, -1))) == "2019-01-01"
     assert dossier.date_du_chemin("Divers/x.pdf", time.mktime((2024, 5, 1, 12, 0, 0, 0, 0, -1))) == "2024-05-01"
+
+
+def test_fiche_a_classer_supprimee_si_fichier_disparu(arbo):
+    c, src = arbo
+    idx = c.app.state.indexeur
+    idx.passage()
+    docs, _ = docs_par_fichier(c)
+    paie = docs["Entreprise/Cardif/Feuille de paie/2024-01.pdf"]          # à classer
+    eau = docs["Eau et Force/Facture du 05-01-2025.pdf"]
+    c.post("/api/valider", json={"ids": [eau["id"]]}, headers=H)            # validée
+    (src / "Entreprise/Cardif/Feuille de paie/2024-01.pdf").rename(src.parent / "paie.pdf")
+    (src / "Eau et Force/Facture du 05-01-2025.pdf").rename(src.parent / "eau.pdf")
+
+    e = idx.passage()["compte"]
+    assert e["supprimees"] == 1 and e["introuvables"] == 1
+    d = c.get("/api/donnees").json()
+    ids = {x["id"] for x in d["docs"]}
+    assert paie["id"] not in ids and paie["assetId"] not in d["fichiers"]   # fiche à classer supprimée
+    assert eau["id"] in ids and d["fichiers"][eau["assetId"]]["absent"]     # fiche validée conservée
+    assert idx.passage()["compte"]["supprimees"] == 0
+
+    # le fichier revient : nouvelle fiche à classer
+    (src.parent / "paie.pdf").rename(src / "Entreprise/Cardif/Feuille de paie/2024-01.pdf")
+    assert idx.passage()["compte"]["nouveaux"] == 1
+    docs, _ = docs_par_fichier(c)
+    assert docs["Entreprise/Cardif/Feuille de paie/2024-01.pdf"]["aClasser"]

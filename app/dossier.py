@@ -6,7 +6,8 @@ Chaque passage :
 1. Inventaire (rapide) : liste les PDF et images, compare taille et date de modification avec la
    base. Un nouveau fichier reçoit une fiche « à classer » pré-remplie d'après son chemin
    (bien, catégorie, année). Un fichier déplacé ou renommé est reconnu à son empreinte et garde
-   sa fiche. Un fichier disparu est marqué « introuvable » ; sa fiche est conservée.
+   sa fiche. Un fichier disparu est marqué « introuvable » si sa fiche est validée ; ses fiches
+   encore à classer sont supprimées.
 2. Lecture (lente) : texte des PDF, OCR des scans, puis les fiches encore à classer sont
    complétées (émetteur, montant, date…).
 """
@@ -224,7 +225,7 @@ class Indexeur:
     def passage(self, lire: bool = True) -> dict:
         if not self._verrou.acquire(blocking=False):
             return self.etat
-        c = {"vus": 0, "nouveaux": 0, "deplaces": 0, "modifies": 0, "introuvables": 0, "retrouves": 0, "aLire": 0, "lus": 0}
+        c = {"vus": 0, "nouveaux": 0, "deplaces": 0, "modifies": 0, "introuvables": 0, "supprimees": 0, "retrouves": 0, "aLire": 0, "lus": 0}
         self.etat = {"enCours": True, "phase": "inventaire", "debut": time.time(), "fin": None, "erreur": "", "compte": c}
         try:
             if not self.configure():
@@ -279,8 +280,22 @@ class Indexeur:
             s.ecrire("docs", nouvel_id(), doc)
             c["nouveaux"] += 1
         maintenant = time.time()
+        par_fichier: dict[str, list[dict]] = {}
+        for d in s.lister("docs"):
+            if d.get("assetId"):
+                par_fichier.setdefault(d["assetId"], []).append(d)
         for rel, f in connus.items():
-            if rel not in disque and not f["absent"]:
+            if rel in disque:
+                continue
+            # fichier disparu : ses fiches encore à classer sont supprimées, les fiches validées conservées
+            fiches = par_fichier.get(f["id"], [])
+            for d in fiches:
+                if d.get("aClasser"):
+                    s.supprimer("docs", d["id"])
+                    c["supprimees"] += 1
+            if not s.fichier_utilise(f["id"]):
+                s.supprimer_source(f["id"])      # s'il revient, il sera traité comme un nouveau fichier
+            elif not f["absent"]:
                 s.maj_source(f["id"], absent=maintenant)
                 c["introuvables"] += 1
 

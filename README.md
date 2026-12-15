@@ -182,9 +182,11 @@ pour la corriger, ou **Valider tel quel** tout un dossier bien rangé d'un coup.
 
 - **Fichier déplacé ou renommé** dans Drive : reconnu à son empreinte, il garde sa fiche (et sa
   validation).
-- **Fichier supprimé** (ou sorti des dossiers synchronisés) : la fiche est conservée et marquée
-  **fichier introuvable** (accueil et onglet Dossier). S'il revient, il est rattaché de nouveau.
-  Sinon, rattache la fiche à un autre fichier ou supprime-la.
+- **Fichier supprimé** (ou sorti des dossiers synchronisés) :
+  - fiche **encore à classer** : supprimée. Si le fichier revient, il repart en « À classer » ;
+  - fiche **validée** : conservée (elle compte toujours dans les totaux) et marquée **fichier
+    introuvable** (accueil et onglet Dossier). S'il revient, il est rattaché de nouveau. Sinon,
+    rattache la fiche à un autre fichier ou supprime-la.
 - **Supprimer une fiche** ne touche jamais au fichier, et la fiche ne revient pas.
 - Ignorés : fichiers et dossiers cachés, `@eaDir` (vignettes Synology), `#recycle`, et tout ce
   qui n'est ni PDF ni image (les Google Docs, Sheets et fichiers Word ne sont pas lus).
